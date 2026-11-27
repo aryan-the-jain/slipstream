@@ -255,6 +255,12 @@ class AIEnhancementService: ObservableObject {
             guard provider == .ollama || provider == .localCLI || !filteredResult.isEmpty else {
                 throw EnhancementError.enhancementFailed
             }
+            // A small model sometimes answers the dictation or drops half of it.
+            // If the cleaned text drifts too far from what was said, paste the raw words instead.
+            if let reason = EnhancementDriftGuard.driftReason(raw: text, cleaned: filteredResult) {
+                logger.notice("Enhancement drift fallback reason=\(reason, privacy: .public)")
+                return (text, systemMessage, formattedText)
+            }
             return (
                 filteredResult,
                 systemMessage,
