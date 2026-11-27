@@ -1,0 +1,2 @@
+Words and names the speech model should expect, in one or two plain sentences.
+Example: I study computing and talk about PyTorch, transformers, gradients and LeetCode.

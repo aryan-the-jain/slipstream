@@ -103,3 +103,6 @@ Icon
 Network Trash Folder
 Temporary Items
 .apdisk
+
+# Personal word list for the speech model (see local/vocabulary.example.txt)
+local/vocabulary.txt
