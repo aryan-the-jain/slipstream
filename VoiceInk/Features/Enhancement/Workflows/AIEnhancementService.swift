@@ -187,6 +187,12 @@ class AIEnhancementService: ObservableObject {
             return ("", nil, nil)
         }
 
+        // Speed routing: short dictations that are already clean skip the model.
+        if EnhancementFastPath.canSkipModel(text) {
+            logger.notice("Enhancement fast path: model skipped")
+            return (text.trimmingCharacters(in: .whitespacesAndNewlines), nil, nil)
+        }
+
         if provider == .voiceInkRefine {
             do {
                 let result = try await aiService.enhanceWithVoiceInkRefine(transcript: text, vocabulary: vocabulary)
