@@ -35,7 +35,7 @@ The analogy holds further than expected:
 | Misprediction: squash and redo | The drift guard rejects a chunk; that chunk falls back to its raw words |
 | Latency against throughput | Each chunk takes as long as before; the wait after release drops |
 
-It also says what this is **not**. Ollama handles one request at a time here, so this is a pipeline, not a wider processor. Running chunks truly in parallel would be the superscalar version. It needs a second copy of the model in memory, and on a 16 GB machine that is already swapping, that isn't worth trying first.
+It also says what this is **not**. Ollama handles one request at a time here, so this is a pipeline, not a wider processor. Running chunks truly in parallel would be the superscalar version. That hasn't been measured. It needs Ollama set up to take several requests at once, which costs extra memory on a 16 GB machine that is already swapping, and the requests would still share one GPU, so it may not be faster at all. The pipeline gets most of the win without it.
 
 ## The cheap pass at the end
 
