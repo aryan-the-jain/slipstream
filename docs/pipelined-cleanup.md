@@ -1,6 +1,6 @@
 # Pipelined cleanup
 
-A hypothesis for making long dictations feel as fast as short ones, and the first experiment on it. Nothing here is in the app yet.
+How long dictations were made to feel closer to short ones: the idea, the experiment, what broke when it met the real app, and the numbers after. It is in the app behind the `PipelinedCleanup` setting.
 
 ## The problem
 
@@ -49,7 +49,7 @@ The cheaper plan: chunks that came out clean are trusted. A rule check, with no 
 
 Only a flagged join goes back to the model, and only the two sentences around it.
 
-## Experiment
+## Experiment (simulated)
 
 [`local/experiments/chunked_cleanup.py`](../local/experiments/chunked_cleanup.py) takes real dictations from the history, cuts them, cleans each chunk on its own and simulates the timing, assuming an even speaking pace and one request at a time.
 
@@ -91,17 +91,47 @@ The server is back on one request at a time. Parallelism buys nothing here; the 
 
 The first version gave each chunk the previous cleaned chunk as context, so the model could keep the thread. It did the opposite: the model **repeated the context back** into its output and lost about 60 words of the real chunk. Small models treat everything in the prompt as material. Cleaning each chunk with no knowledge of its neighbours fixed it, and the join check covers what the context was for.
 
+## Building it into the app
+
+The simulation assumed one thing it never tested: that the transcript is available, and stable, while you are still speaking. Getting that right took three attempts.
+
+**1. The app's own streaming.** VoiceInk can stream Parakeet and confirm words as it goes. In a 33-second dictation it confirmed text once, 25 words, 14 seconds in. Nothing was ever ready to send. The streamed transcript was also worse than the normal one, with capitals and punctuation missing, so streaming went back off.
+
+**2. Repeated full passes.** Parakeet is fast enough to simply transcribe everything said so far, again and again: 0.2 s for 30 seconds of audio, 0.8 s for 3.5 minutes. So every 2.5 seconds the normal speech model runs over the recording so far, and text counts as settled once passes in a row agree on it. The final transcript still comes from one pass over the whole recording, exactly as before, so accuracy doesn't change.
+
+**3. Making "agree" mean the right thing.** The first version compared sentence by sentence and froze the wording of settled text. Both were wrong. A later pass can punctuate the same words differently, and can change a word it heard a few seconds ago once more audio follows. The version that works:
+
+- compares passes word by word, and needs three in a row to agree;
+- never settles the last sentence, since it may still be growing;
+- finds its place after the words already sent by looking for them near where they should be, allowing a couple to differ.
+
+One more change came from watching it run: a chunk used to wait until 45 words had settled. Now, if the cleanup model is idle and about 18 words are waiting, they go out at once. An idle stage is wasted time, which is the pipelining lesson again.
+
+## Results in the real code
+
+[`local/experiments/replay.sh`](../local/experiments/replay.sh) plays a recorded dictation through the same Swift code the app runs, at the speed it was spoken, and times the wait after release.
+
+| Recording | Words | One request | Pipelined | Chunks |
+|---|---|---|---|---|
+| 29 s | 79 | 4.4 s | **2.1 s** | 3 |
+| 44 s | 105 | 5.0 s | **2.7 s** | 3 |
+| 89 s | 197 | 6.6 s | **3.2 s** | 6 |
+| 204 s | 315 | 14.2 s | **3.7 s** | 9 |
+
+- About 2× faster at 30 to 90 seconds and about 4× at 3.5 minutes. The wait grows slowly with length instead of in step with it.
+- The simulation predicted about 1.7 s. The real figure is higher because settled text trails what you have said by a sentence or two, so more is left to clean at release than the simulation assumed.
+- No chunk was rejected by the drift guard and no join was flagged, across 21 chunks.
+
 ## What this doesn't show yet
 
-- **Twenty dictations from one speaker is a small sample.** It is enough to build on, not enough to promise a number.
-- **The outputs have been counted, not read.** Word counts and the two guards say nothing about whether a list or a paragraph break came out worse in pieces.
-- The wait is simulated. Nothing has run inside the app, where the speech model would also need to hand over text mid-recording.
-- No join was flagged, so the repair step has never actually run.
-- The chunker cuts on punctuation from the speech model. If that punctuation is wrong, the cut is wrong.
-- Formatting that depends on the whole dictation, such as one long list, will come out differently in pieces.
+- **Four recordings from one speaker.** Enough to ship behind a setting, not enough to promise a number.
+- **The replay is not the app.** It runs the same chunking, settling and joining code, but calls the speech model through a command-line tool and the cleanup model directly. Inside the app, the path from microphone to paste has been built and installed but not yet timed on a long dictation.
+- **Corrections across a chunk boundary stay in.** "Mod it with, no, you don't have to mod it" was left as spoken, because each chunk is cleaned without its neighbours. A single request sometimes tidies that.
+- **The join repair has still never run**, because no join has been flagged.
+- **Formatting that spans the whole dictation**, such as one long list, comes out in pieces. Chunks are joined as paragraphs.
 
 ## Next
 
-1. Read the 50 joins by eye and compare each output with the single-call one.
-2. Find dictations that should trip each join rule, and test the repair.
-3. Build it into the app behind a setting, with the one-call path as the fallback.
+1. Time it inside the app on real long dictations, and compare outputs with the single request by eye.
+2. Shrink the lag between speaking and settling, which is now what sets the wait.
+3. Find dictations that trip each join rule, and test the repair.

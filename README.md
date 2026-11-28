@@ -66,21 +66,31 @@ Medians, with the number of dictations in brackets.
 
 - "Before routing" used Whisper Large v3 Turbo, which costs about 2 s on every dictation however short, and sent everything to the cleanup model. That sample is small (15 dictations), so the ratios are rough.
 - 32 of the 54 short dictations skipped the model. The slowest of those took 0.4 s.
-- **Long dictations are the open problem.** Speed there is set by how fast the model can write the text back out, and 6 of the 20 over 60 words got no cleanup at all, including every one over 110 words. The plan for that is below.
+- **Long dictations were the open problem.** Speed there is set by how fast the model can write the text back out, and 6 of the 20 over 60 words got no cleanup at all, including every one over 110 words. The pipeline below is the answer to that.
 
-## Next: a pipeline
+## A pipeline for long dictations
 
-The cleanup model sits idle the whole time you are speaking, then has to do everything after you let go. The fix is the one a processor uses: **overlap the work**. Cut the transcript into chunks as you talk and clean each one while you say the next, so only the last chunk is left when you release the key. The idea came straight out of the pipelining lectures in Advanced Computer Architecture, and the analogy carries a long way: sentences that cross a chunk boundary are the hazards, a rule check on each join is hazard detection, and the drift guard is the squash on a misprediction.
+The cleanup model used to sit idle the whole time you were speaking, then do everything after you let go. The fix is the one a processor uses: **overlap the work**. The idea came straight out of the pipelining lectures in Advanced Computer Architecture, and the analogy carries a long way: sentences that cross a chunk boundary are the hazards, a rule check on each join is hazard detection, and the drift guard is the squash on a misprediction.
 
-Run over all 20 dictations longer than 60 words in the history, with the timing simulated:
+```
+speaking ──────────────────────────────────────────► release
+  speech model re-reads the audio so far, every 2.5 s
+        │ text that three passes agree on is settled
+        ▼
+  chunk 1 ─► clean      chunk 2 ─► clean      chunk 3 ─► clean ─► join ─► paste
+             (while you are still talking)               (the only wait)
+```
 
-| | One call after release (today) | Cleaned while speaking |
+Recorded dictations played back through the app's own code, at the speed they were spoken:
+
+| Recording | One request after release | Pipelined |
 |---|---|---|
-| Median wait, the 14 that were cleaned | 6.7 s | **1.7 s** (about 4× faster) |
-| Worst wait | 13.0 s | 3.2 s |
-| The 6 that get no cleanup today (82 to 310 words) | raw text pasted | 0.7 to 3.2 s |
+| 29 s, 79 words | 4.4 s | **2.1 s** |
+| 44 s, 105 words | 5.0 s | **2.7 s** |
+| 89 s, 197 words | 6.6 s | **3.2 s** |
+| 3.5 min, 315 words | 14.2 s | **3.7 s** |
 
-The wait stops growing with length: it is the time to clean the last chunk. This is a simulation on recorded dictations, not a feature yet. The write-up, with what went wrong and what it doesn't show, is in [`docs/pipelined-cleanup.md`](docs/pipelined-cleanup.md).
+Four recordings is a small sample, and these come from a replay tool, not from timing the app itself. The full story, including two approaches that failed and a test of true parallel chunks that bought nothing, is in [`docs/pipelined-cleanup.md`](docs/pipelined-cleanup.md).
 
 ## Design
 
@@ -154,6 +164,7 @@ To keep the cleanup model loaded, set `OLLAMA_KEEP_ALIVE=-1` in the Ollama servi
 - **Paste works on macOS 27.** Pasting goes through System Events, because the system drops keypresses the app posts itself.
 - **Permissions survive rebuilds.** `local/rebuild.sh` signs every build with the same self-signed certificate. An ad-hoc signature changes on every build and macOS then forgets the app's permissions.
 - **Text lands where you started.** The app remembers the window that had the cursor when you began speaking and pastes there, even if you are looking at another window when you let go.
+- **Pipelined cleanup** for long dictations, behind the `PipelinedCleanup` setting that `local/apply-settings.py` turns on.
 - **A small recorder**, described above.
 - **Speed routing and the drift guard**, described above.
 
@@ -163,7 +174,7 @@ To keep the cleanup model loaded, set `OLLAMA_KEEP_ALIVE=-1` in the Ollama servi
 local/test.sh
 ```
 
-This compiles the routing rules on their own and checks them against real dictations: which ones skip the model, which don't, and which cleanup outputs are rejected. It takes a few seconds and doesn't need Xcode's test runner. `local/rebuild.sh` runs it before every build.
+This compiles the routing and chunking rules on their own and checks them against real dictations: which ones skip the model, which cleanup outputs are rejected, where a transcript may be cut, and what counts as settled. It takes a few seconds and doesn't need Xcode's test runner. `local/rebuild.sh` runs it before every build.
 
 ## Privacy
 
