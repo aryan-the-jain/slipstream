@@ -35,7 +35,7 @@ The analogy holds further than expected:
 | Misprediction: squash and redo | The drift guard rejects a chunk; that chunk falls back to its raw words |
 | Latency against throughput | Each chunk takes as long as before; the wait after release drops |
 
-It also says what this is **not**. Ollama handles one request at a time here, so this is a pipeline, not a wider processor. Running chunks truly in parallel would be the superscalar version. That hasn't been measured. It needs Ollama set up to take several requests at once, which costs extra memory on a 16 GB machine that is already swapping, and the requests would still share one GPU, so it may not be faster at all. The pipeline gets most of the win without it.
+It also says what this is **not**. Ollama handles one request at a time here, so this is a pipeline, not a wider processor. Running chunks truly in parallel would be the superscalar version, and it was tried: see "Parallel chunks" below. It didn't help.
 
 ## The cheap pass at the end
 
@@ -68,6 +68,24 @@ Run over all 20 dictations longer than 60 words in the history (70 chunks, 50 jo
 - **The drift guard rejected 1 chunk of 70**, which fell back to its raw words.
 - **None of the 50 joins was flagged** by the rule check.
 - Chunked output kept slightly fewer words (97% against 99%). The worst case kept 76%, close to the single call's worst of 78%.
+
+## Parallel chunks: tried, not worth it
+
+Ollama was restarted with three parallel slots (`OLLAMA_NUM_PARALLEL=3`) and the chunks of three dictations were sent all at once. Total time to clean every chunk:
+
+| Dictation | One at a time, normal server | One at a time, 3-slot server | Three at once, 3-slot server |
+|---|---|---|---|
+| 95 words, 3 chunks | 4.7 s, 4.9 s | 5.5 s, 6.0 s | 3.6 s, 6.0 s |
+| 192 words, 6 chunks | 9.7 s, 10.9 s | 10.9 s, 18.3 s | 9.5 s, 11.9 s |
+| 310 words, 9 chunks | 15.2 s, 23.8 s | 29.6 s, 27.9 s | 20.4 s, 19.0 s |
+
+Two runs each, on a laptop that was in use, so the numbers are noisy.
+
+- Three at once never clearly beat the normal server doing one at a time.
+- The model's memory grew from 2.9 GB to 3.6 GB and free memory dropped from about 40% to 27%.
+- There is one GPU. Three requests share it, so each one runs slower.
+
+The server is back on one request at a time. Parallelism buys nothing here; the overlap with speaking is where the time is.
 
 ## What went wrong on the way
 
