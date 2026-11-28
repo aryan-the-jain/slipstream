@@ -116,11 +116,14 @@ class CursorPaster {
             if method == .remoteTyping && !smartPunctuation { await wait(prePasteDelay) }
         }
 
+        // Paste where the cursor was when recording started, then return to the current window.
+        let returnPoint = await PasteDestination.bringToFront()
         let application = NSWorkspace.shared.frontmostApplication
         let appIdentifier = application?.bundleIdentifier ?? "unknown"
         let focusDiagnostics = PasteFocusDiagnostics(sessionID: sessionID)
         focusDiagnostics.captureAroundPaste(processID: application?.processIdentifier, appIdentifier: appIdentifier)
         let pasteResult = await deliverText(textToDeliver, method: method, sendKey: sendKey, sessionID: sessionID)
+        await PasteDestination.goBack(to: returnPoint)
         focusDiagnostics.captureAfterPaste(
             commandPosted: pasteResult.didPostPasteCommand,
             commandProcessID: application?.processIdentifier

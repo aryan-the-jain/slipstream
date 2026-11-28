@@ -46,6 +46,7 @@ class ActiveWindowService: ObservableObject {
         }
 
         currentApplication = frontmostApp
+        PasteDestination.remember(frontmostApp)
         let processID = frontmostApp.processIdentifier
         logger.notice(
             "Mode detection id=\(diagnosticID, privacy: .public) app=\(bundleIdentifier, privacy: .public) name=\(frontmostApp.localizedName ?? "unknown", privacy: .private) pid=\(processID, privacy: .public)"
