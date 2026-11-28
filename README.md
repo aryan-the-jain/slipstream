@@ -2,7 +2,11 @@
 
 Hold a key, talk, let go, and clean text appears in whatever app you're typing in. Everything runs on your Mac: the speech model, the cleanup model and the app itself make no network calls.
 
-This is a fork of [VoiceInk](https://github.com/Beingpax/VoiceInk) set up as a local replacement for cloud dictation tools like Wispr Flow. It adds **speed routing**, so most dictations never wait for a language model, and a few fixes that make the app work on macOS 27.
+This is a fork of [VoiceInk](https://github.com/Beingpax/VoiceInk) set up as a local replacement for cloud dictation tools like Wispr Flow. It adds **speed routing**, so most dictations never wait for a language model, a recorder small enough to forget about, and a few fixes that make the app work on macOS 27.
+
+<img src="local/design/recorder-pill.png" width="360" alt="The recorder pill in each state: waiting, quiet, speaking, loud, transcribing, enhancing, with the old bar below for scale">
+
+The whole interface is that pill. It is drawn at 5× here; on screen it is 76×22 points.
 
 ## How a dictation flows
 
@@ -49,15 +53,36 @@ A cloud dictation service runs every sentence through a large model on a GPU far
 
 ### What it buys
 
-Measured in the app's own history on an M2 MacBook with 16 GB of memory. The sample is small (about 40 dictations), so treat these as rough.
+The wait between letting go of the key and the text appearing, taken from the app's own history on an M2 MacBook with 16 GB of memory.
 
-| Dictation | Speech → text | Cleanup | Before routing |
+| Dictation | Before routing | Now | Faster by |
 |---|---|---|---|
-| "Check downloads." (fast path) | 0.1–0.3 s | skipped | about 3 s |
-| One sentence with fillers | 0.1–0.2 s | about 0.7 s | 3–6 s |
-| 30 seconds of rambling | about 0.2 s | 3–5 s | 7–9 s |
+| 14 words or fewer, model skipped | 4.0 s (8) | **0.17 s** (32) | about 24× |
+| 14 words or fewer, sent to the model | 4.0 s (8) | 1.1 s (22) | about 4× |
+| 15 to 60 words | 5.3 s (6) | 2.5 s (59) | about 2× |
+| Over 60 words | 8.5 s (1) | 7.2 s (14) | barely |
 
-"Before routing" used Whisper Large v3 Turbo (about 2 s on every dictation, however short) and sent everything to the cleanup model. Long dictations are still limited by how fast the model can write the text back out.
+Medians, with the number of dictations in brackets.
+
+- "Before routing" used Whisper Large v3 Turbo, which costs about 2 s on every dictation however short, and sent everything to the cleanup model. That sample is small (15 dictations), so the ratios are rough.
+- 32 of the 54 short dictations skipped the model. The slowest of those took 0.4 s.
+- **Long dictations are the open problem.** Speed there is set by how fast the model can write the text back out, and 6 of the 20 over 60 words got no cleanup at all, including every one over 110 words. The plan for that is below.
+
+## Next: a pipeline
+
+The cleanup model sits idle the whole time you are speaking, then has to do everything after you let go. The fix is the one a processor uses: **overlap the work**. Cut the transcript into chunks as you talk and clean each one while you say the next, so only the last chunk is left when you release the key. The idea came straight out of the pipelining lectures in Advanced Computer Architecture, and the analogy carries a long way: sentences that cross a chunk boundary are the hazards, a rule check on each join is hazard detection, and the drift guard is the squash on a misprediction.
+
+In a first experiment on three real dictations, the simulated wait after release was about 3 s whatever the length, including a 3.5-minute one that gets no cleanup today. That is a hypothesis with a promising first result, not a feature. The write-up, with what went wrong and what it doesn't show yet, is in [`docs/pipelined-cleanup.md`](docs/pipelined-cleanup.md).
+
+## Design
+
+The recorder upstream is a 184×40 black bar with a record button, a level meter, a mode button and status text. For hold-to-talk none of that is needed, so it is replaced by a pill a quarter of the area with no text and no buttons.
+
+- **A line with beads on it.** Speaking pushes the beads out on thin stems, alternating up and down.
+- **A travelling node** while the text is being worked on: cream while transcribing, mint while the cleanup model runs.
+- **Flat.** Three colours, no glow, no gradient, no blur.
+
+The look is borrowed from [Callosum](https://www.callosum.com), who build infrastructure for heterogeneous compute: their warm brown, cream and mint, and the thin line ending in a dot and a diamond that runs through their site. It seemed right for a tool whose main trick is sending each job to the cheapest thing that can do it. The drawing is one file, [`CompactRecorderPill.swift`](VoiceInk/Features/Recording/Components/CompactRecorderPill.swift).
 
 ## What the cleanup does
 
@@ -120,6 +145,8 @@ To keep the cleanup model loaded, set `OLLAMA_KEEP_ALIVE=-1` in the Ollama servi
 - **Shortcut works on macOS 27.** The keyboard listener only observes keys instead of intercepting them, which is all the new permission model allows without full control of other apps.
 - **Paste works on macOS 27.** Pasting goes through System Events, because the system drops keypresses the app posts itself.
 - **Permissions survive rebuilds.** `local/rebuild.sh` signs every build with the same self-signed certificate. An ad-hoc signature changes on every build and macOS then forgets the app's permissions.
+- **Text lands where you started.** The app remembers the window that had the cursor when you began speaking and pastes there, even if you are looking at another window when you let go.
+- **A small recorder**, described above.
 - **Speed routing and the drift guard**, described above.
 
 ## Tests
