@@ -50,7 +50,16 @@ func clean(_ text: String) async throws -> String {
     let output = reply.trimmingCharacters(in: .whitespacesAndNewlines)
     let drift = EnhancementDriftGuard.driftReason(raw: text, cleaned: output)
     print("\(clock())   cleaned \(CleanupChunker.wordCount(text)) words in \(String(format: "%.1f", Date().timeIntervalSince(started)))s\(drift.map { ", rejected: \($0)" } ?? "")")
-    return drift == nil ? output : text
+    guard drift == nil else { return text }
+    switch EnhancementNumberGuard.check(raw: text, cleaned: output) {
+    case .unchanged: return output
+    case .repaired(let repaired, let sentences):
+        print("\(clock())   number guard restored \(sentences) sentence(s)")
+        return repaired
+    case .unrepairable:
+        print("\(clock())   number guard fell back to the spoken words")
+        return text
+    }
 }
 
 // Read the recording: 16 kHz, 16-bit, mono, as VoiceInk writes it.

@@ -7,6 +7,7 @@ cat local/tests/routing_tests.swift > "$out/main.swift"
 swiftc -O -o "$out/routing_tests" \
   VoiceInk/Features/Enhancement/Routing/EnhancementFastPath.swift \
   VoiceInk/Features/Enhancement/Routing/EnhancementDriftGuard.swift \
+  VoiceInk/Features/Enhancement/Routing/EnhancementNumberGuard.swift \
   VoiceInk/Features/Enhancement/Routing/CleanupChunker.swift \
   "$out/main.swift"
 "$out/routing_tests"

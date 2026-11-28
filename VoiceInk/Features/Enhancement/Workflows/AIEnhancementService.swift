@@ -261,6 +261,17 @@ class AIEnhancementService: ObservableObject {
                 logger.notice("Enhancement drift fallback reason=\(reason, privacy: .public)")
                 return (text, systemMessage, formattedText)
             }
+            // A changed figure is too small for the drift guard to see.
+            switch EnhancementNumberGuard.check(raw: text, cleaned: filteredResult) {
+            case .unchanged:
+                break
+            case .repaired(let repairedText, let sentences):
+                logger.notice("Enhancement number guard restored sentences=\(sentences, privacy: .public)")
+                return (repairedText, systemMessage, formattedText)
+            case .unrepairable:
+                logger.notice("Enhancement number guard fallback: changed number, sentence not found")
+                return (text, systemMessage, formattedText)
+            }
             return (
                 filteredResult,
                 systemMessage,

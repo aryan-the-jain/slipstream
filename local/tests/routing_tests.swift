@@ -65,6 +65,35 @@ check(
     EnhancementDriftGuard.driftReason(raw: "can i drain it on my voice", cleaned: "Can I train it on my voice?") == nil,
     "accepts a one-word sound-alike fix")
 
+// MARK: Number guard — the cleanup must not change a figure
+
+func numberGuard(_ raw: String, _ cleaned: String) -> EnhancementNumberGuard.Outcome {
+    EnhancementNumberGuard.check(raw: raw, cleaned: cleaned)
+}
+check(
+    numberGuard(
+        "So, I guess pretty good stuff, and I think it has been good amount over 30 seconds now.",
+        "So, I guess pretty good stuff, and I think it has been good amount over 3.5 minutes now.")
+        == .repaired(text: "So, I guess pretty good stuff, and I think it has been good amount over 30 seconds now.", sentences: 1),
+    "puts back a sentence whose number was changed")
+check(
+    numberGuard(
+        "okay this is fine. it has been over 30 seconds now. and that is all",
+        "Okay, this is fine. It has been over 3 0 seconds now. And that is all.")
+        == .repaired(text: "Okay, this is fine. It has been over 30 seconds now. And that is all.", sentences: 1),
+    "repairs only the sentence with the changed number")
+check(numberGuard("i need twenty five copies by nine pm", "I need 25 copies by 9pm.") == .unchanged, "accepts number words written as digits")
+check(numberGuard("it grew by three point five percent", "It grew by 3.5%.") == .unchanged, "accepts a spoken decimal")
+check(numberGuard("that was in twenty twenty six", "That was in 2026.") == .unchanged, "accepts a spoken year")
+check(numberGuard("it costs two hundred and five pounds", "It costs £205.") == .unchanged, "accepts hundreds")
+check(numberGuard("about one thousand people came", "About 1,000 people came.") == .unchanged, "accepts a thousands separator")
+check(numberGuard("i'm not 100% sure", "I'm not 100% sure.") == .unchanged, "accepts a number that was already digits")
+check(
+    numberGuard("first pack the bag then book the taxi then leave", "1. Pack the bag\n2. Book the taxi\n3. Leave") == .unchanged,
+    "ignores list numbering")
+check(numberGuard("cut it in half", "Cut it in 1/2.") == .unchanged, "accepts a fraction word")
+check(numberGuard("the sky is blue today", "The total was 42 pounds in March.") == .unrepairable, "gives up when the sentence is not one that was spoken")
+
 // MARK: Chunker — cutting a dictation while it is still being spoken
 
 func sentence(_ n: Int, _ tag: String) -> String {

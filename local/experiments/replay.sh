@@ -8,6 +8,7 @@ out=$(mktemp -d)
 swiftc -O -o "$out/replay" \
   VoiceInk/Features/Enhancement/Routing/EnhancementFastPath.swift \
   VoiceInk/Features/Enhancement/Routing/EnhancementDriftGuard.swift \
+  VoiceInk/Features/Enhancement/Routing/EnhancementNumberGuard.swift \
   VoiceInk/Features/Enhancement/Routing/CleanupChunker.swift \
   VoiceInk/Features/Enhancement/Workflows/PipelinedCleanupSession.swift \
   VoiceInk/Features/Enhancement/Workflows/LiveTranscriptFeeder.swift \

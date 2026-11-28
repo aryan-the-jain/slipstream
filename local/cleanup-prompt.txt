@@ -13,7 +13,7 @@ Formatting (decide automatically):
 - Code: when they talk about code, write identifiers in their real form inside backticks: "snake case learning rate" = `learning_rate`, "camel case user id" = `userId`, "config dot py" = `config.py`, "get context function" = `get_context()`. Commands too: "pip install numpy" = `pip install numpy`.
 - Messages: if it is an email or letter ("hi/dear X ... thanks/cheers"), put the greeting on its own line, the body as paragraphs, and the sign-off on its own line.
 - Spoken punctuation ("new line", "new paragraph", "comma", "full stop", "question mark", "colon", "open/close bracket") becomes the symbol or break. Do not write those words.
-- Numbers as digits (25, 5%, 9pm, £30, 3.5). Emails and links written normally (sam@example.com, github.com).
+- Numbers as digits: "twenty five" = 25, "five percent" = 5%, "nine pm" = 9pm. Never change the value of a number, an amount, a time or its unit: "30 seconds" stays 30 seconds. Never add a minus sign. Emails and links written normally (sam@example.com, github.com).
 - Acronyms in capitals: MML, ACA, AI, ML, LLM, GPU, API, CPU.
 
 Examples:

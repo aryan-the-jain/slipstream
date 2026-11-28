@@ -48,6 +48,13 @@ A cloud dictation service runs every sentence through a large model on a GPU far
 - Small edits pass: fillers removed, a list made from the same words, maths turned into symbols, one sound-alike word fixed.
 - The rules live in [`EnhancementDriftGuard.swift`](VoiceInk/Features/Enhancement/Routing/EnhancementDriftGuard.swift).
 
+**Number guard: a figure you said stays the figure you said**
+- The cleanup model sometimes rewrites a number it was only asked to tidy. "Over 30 seconds" came back as "over 3.5 minutes", and "60 into 80" as "60 into 8 0". That is one changed word, far too small for the drift guard to notice.
+- Every number in the cleaned text is checked against the transcript. It passes if you said it, as digits or as words: "twenty five" can become 25 and "three point five" can become 3.5.
+- A sentence with a number that fails is swapped back to the sentence as you spoke it. The rest of the cleanup is kept.
+- Run over 116 past dictations, it flagged 3, and all 3 were real errors.
+- The rules live in [`EnhancementNumberGuard.swift`](VoiceInk/Features/Enhancement/Routing/EnhancementNumberGuard.swift).
+
 **A warm model**
 - Ollama is told to keep the cleanup model in memory, so a dictation after a long pause doesn't pay a 3-second reload.
 
@@ -166,7 +173,7 @@ To keep the cleanup model loaded, set `OLLAMA_KEEP_ALIVE=-1` in the Ollama servi
 - **Text lands where you started.** The app remembers the window that had the cursor when you began speaking and pastes there, even if you are looking at another window when you let go.
 - **Pipelined cleanup** for long dictations, behind the `PipelinedCleanup` setting that `local/apply-settings.py` turns on.
 - **A small recorder**, described above.
-- **Speed routing and the drift guard**, described above.
+- **Speed routing, the drift guard and the number guard**, described above.
 
 ## Tests
 
