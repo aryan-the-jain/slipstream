@@ -53,15 +53,21 @@ Only a flagged join goes back to the model, and only the two sentences around it
 
 [`local/experiments/chunked_cleanup.py`](../local/experiments/chunked_cleanup.py) takes real dictations from the history, cuts them, cleans each chunk on its own and simulates the timing, assuming an even speaking pace and one request at a time.
 
-| Dictation | Chunks | One call (today) | Chunked, simulated wait |
-|---|---|---|---|
-| 43 words, 23 s | 1 | 3.1 s | 3.5 to 4.0 s |
-| 95 words, 28 s | 3 | 6.7 s | 3.4 s |
-| 310 words, 3.5 min | 9 | no result (30 s limit) | 3.1 s |
+Run over all 20 dictations longer than 60 words in the history (70 chunks, 50 joins):
 
-- The wait after release came out as roughly **one chunk's worth, whatever the length**.
-- No chunk was rejected by the drift guard and none of the 10 joins was flagged.
-- A dictation that fits in one chunk gains nothing, as expected. It is the same single call, and the gap in the first row is run-to-run noise.
+| | One call after release (today) | Cleaned while speaking (simulated) |
+|---|---|---|
+| Median wait, the 14 that were cleaned today | 6.7 s | **1.7 s** |
+| Worst wait, same 14 | 13.0 s | 3.2 s |
+| Speed-up per dictation, same 14 | | median 3.8×, lowest 2.2× |
+| The 6 with no cleanup today (82 to 310 words) | raw text pasted | 0.7 to 3.2 s, all cleaned |
+| Median share of words kept | 99% | 97% |
+
+- **The wait no longer grows with length.** It is the time to clean the last chunk: 2.4 s for a 310-word, 3.5-minute dictation and 2.8 s for an 88-word one.
+- **Chunks are cheaper even without the overlap.** Cleaning the chunks one after another took a median 4.3 s against 6.7 s for the single call, and was faster in 12 of the 14. The single-call times come from the app's history, recorded at other moments, so some of that gap may be machine load.
+- **The drift guard rejected 1 chunk of 70**, which fell back to its raw words.
+- **None of the 50 joins was flagged** by the rule check.
+- Chunked output kept slightly fewer words (97% against 99%). The worst case kept 76%, close to the single call's worst of 78%.
 
 ## What went wrong on the way
 
@@ -69,7 +75,8 @@ The first version gave each chunk the previous cleaned chunk as context, so the 
 
 ## What this doesn't show yet
 
-- **Three dictations is not evidence.** It is enough to keep going, not enough to claim a number.
+- **Twenty dictations from one speaker is a small sample.** It is enough to build on, not enough to promise a number.
+- **The outputs have been counted, not read.** Word counts and the two guards say nothing about whether a list or a paragraph break came out worse in pieces.
 - The wait is simulated. Nothing has run inside the app, where the speech model would also need to hand over text mid-recording.
 - No join was flagged, so the repair step has never actually run.
 - The chunker cuts on punctuation from the speech model. If that punctuation is wrong, the cut is wrong.
@@ -77,6 +84,6 @@ The first version gave each chunk the previous cleaned chunk as context, so the 
 
 ## Next
 
-1. Run the experiment across every long dictation in the history and read the joins by eye.
+1. Read the 50 joins by eye and compare each output with the single-call one.
 2. Find dictations that should trip each join rule, and test the repair.
 3. Build it into the app behind a setting, with the one-call path as the fallback.

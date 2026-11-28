@@ -4,9 +4,9 @@ Hold a key, talk, let go, and clean text appears in whatever app you're typing i
 
 This is a fork of [VoiceInk](https://github.com/Beingpax/VoiceInk) set up as a local replacement for cloud dictation tools like Wispr Flow. It adds **speed routing**, so most dictations never wait for a language model, a recorder small enough to forget about, and a few fixes that make the app work on macOS 27.
 
-<img src="local/design/recorder-pill.png" width="360" alt="The recorder pill in each state: waiting, quiet, speaking, loud, transcribing, enhancing, with the old bar below for scale">
+<img src="local/design/recorder-pill.png" width="760" alt="The recorder pill in five states: waiting, speaking, loud, transcribing and cleaning up">
 
-The whole interface is that pill. It is drawn at 5× here; on screen it is 76×22 points.
+That pill is the whole interface. It is 76×22 points on screen.
 
 ## How a dictation flows
 
@@ -72,7 +72,15 @@ Medians, with the number of dictations in brackets.
 
 The cleanup model sits idle the whole time you are speaking, then has to do everything after you let go. The fix is the one a processor uses: **overlap the work**. Cut the transcript into chunks as you talk and clean each one while you say the next, so only the last chunk is left when you release the key. The idea came straight out of the pipelining lectures in Advanced Computer Architecture, and the analogy carries a long way: sentences that cross a chunk boundary are the hazards, a rule check on each join is hazard detection, and the drift guard is the squash on a misprediction.
 
-In a first experiment on three real dictations, the simulated wait after release was about 3 s whatever the length, including a 3.5-minute one that gets no cleanup today. That is a hypothesis with a promising first result, not a feature. The write-up, with what went wrong and what it doesn't show yet, is in [`docs/pipelined-cleanup.md`](docs/pipelined-cleanup.md).
+Run over all 20 dictations longer than 60 words in the history, with the timing simulated:
+
+| | One call after release (today) | Cleaned while speaking |
+|---|---|---|
+| Median wait, the 14 that were cleaned | 6.7 s | **1.7 s** (about 4× faster) |
+| Worst wait | 13.0 s | 3.2 s |
+| The 6 that get no cleanup today (82 to 310 words) | raw text pasted | 0.7 to 3.2 s |
+
+The wait stops growing with length: it is the time to clean the last chunk. This is a simulation on recorded dictations, not a feature yet. The write-up, with what went wrong and what it doesn't show, is in [`docs/pipelined-cleanup.md`](docs/pipelined-cleanup.md).
 
 ## Design
 
