@@ -12,10 +12,8 @@ struct MiniRecorderView<S: RecorderStateProvider & ObservableObject>: View {
     // MARK: - Layout Constants
 
     private let controlBarHeight: CGFloat = 40
-    private let compactWidth: CGFloat = 184
     private let expandedWidth: CGFloat = 300
     private let assistantWidth: CGFloat = 520
-    private let compactCornerRadius: CGFloat = 20
     private let expandedCornerRadius: CGFloat = 14
 
     // true when live transcript is streaming in during recording
@@ -79,7 +77,31 @@ struct MiniRecorderView<S: RecorderStateProvider & ObservableObject>: View {
         }
     }
 
-    var body: some View {
+    private var compactPhase: CompactRecorderPill.Phase {
+        switch stateProvider.recordingState {
+        case .recording: return .listening
+        case .transcribing: return .transcribing
+        case .enhancing: return .enhancing
+        case .idle, .starting, .busy: return .waiting
+        }
+    }
+
+    // Plain dictation gets the small pill. The live transcript and the assistant
+    // keep the full bar, because they need its buttons.
+    private var usesCompactPill: Bool {
+        !hasAssistantResponse && !hasLiveTranscript
+    }
+
+    private var compactPill: some View {
+        CompactRecorderPill(
+            phase: compactPhase,
+            level: { recorder.audioMeterSnapshot().averagePower }
+        )
+        .contentShape(Capsule())
+        .onTapGesture(perform: onRecordButtonTapped)
+    }
+
+    private var fullRecorder: some View {
         VStack(spacing: 0) {
             if hasAssistantResponse {
                 AssistantPanelView(
@@ -93,13 +115,19 @@ struct MiniRecorderView<S: RecorderStateProvider & ObservableObject>: View {
             }
             controlBar
         }
-        .frame(width: hasAssistantResponse ? assistantWidth : (hasLiveTranscript ? expandedWidth : compactWidth))
+        .frame(width: hasAssistantResponse ? assistantWidth : expandedWidth)
         .background(Color.black)
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: hasLiveTranscript || hasAssistantResponse ? expandedCornerRadius : compactCornerRadius,
-                style: .continuous)
-        )
+        .clipShape(RoundedRectangle(cornerRadius: expandedCornerRadius, style: .continuous))
+    }
+
+    var body: some View {
+        Group {
+            if usesCompactPill {
+                compactPill
+            } else {
+                fullRecorder
+            }
+        }
         .animation(.easeInOut(duration: 0.3), value: hasLiveTranscript)
         .animation(.easeInOut(duration: 0.3), value: hasAssistantResponse)
         .gesture(WindowDragGesture())
