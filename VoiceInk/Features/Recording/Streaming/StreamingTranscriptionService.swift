@@ -124,6 +124,8 @@ class StreamingTranscriptionService {
     private var committedSegments: [String] = []
     private let fluidAudioService: FluidAudioTranscriptionService?
     private var onPartialTranscript: ((String) -> Void)?
+    /// Called with the whole confirmed transcript each time more of it is confirmed.
+    private var onConfirmedTranscript: ((String) -> Void)?
     private let metrics = StreamingMetrics()
     private var stopStartedAt: Date?
     private var firstPartialLogged = false
@@ -131,10 +133,12 @@ class StreamingTranscriptionService {
 
     init(
         fluidAudioService: FluidAudioTranscriptionService? = nil,
-        onPartialTranscript: ((String) -> Void)? = nil
+        onPartialTranscript: ((String) -> Void)? = nil,
+        onConfirmedTranscript: ((String) -> Void)? = nil
     ) {
         self.fluidAudioService = fluidAudioService
         self.onPartialTranscript = onPartialTranscript
+        self.onConfirmedTranscript = onConfirmedTranscript
     }
 
     deinit {
@@ -391,6 +395,7 @@ class StreamingTranscriptionService {
                         // Refresh the live preview so it keeps showing the full running transcript
                         // after a commit (instead of resetting to empty until the next partial).
                         if self.state == .streaming {
+                            self.onConfirmedTranscript?(self.committedSegments.joined(separator: " "))
                             self.onPartialTranscript?(self.committedSegments.joined(separator: " "))
                         }
                         if self.state == .committing {

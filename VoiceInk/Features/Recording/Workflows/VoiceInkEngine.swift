@@ -110,6 +110,8 @@ class VoiceInkEngine: NSObject, ObservableObject {
     private var activeRecordingContextStore: RecordingContextSnapshotStore?
     private var activeRecordingContextTasks: [Task<Void, Never>] = []
     private var voiceInkRefinePreparationTask: Task<Void, Never>?
+    private var activePipelinedCleanup: PipelinedCleanupSession?
+    private var activeLiveTranscriptFeeder: LiveTranscriptFeeder?
 
     let recorder = Recorder()
     var recordedFile: URL? = nil
@@ -193,6 +195,11 @@ class VoiceInkEngine: NSObject, ObservableObject {
             let contextStore = activeRecordingContextStore
             let contextCaptureTasks = activeRecordingContextTasks
             let session = currentSession
+            let pipelinedCleanup = activePipelinedCleanup
+            activePipelinedCleanup = nil
+            activeLiveTranscriptFeeder?.stop()
+            activeLiveTranscriptFeeder = nil
+            defer { pipelinedCleanup?.cancel() }
             let transcriptionConfiguration = currentSessionTranscriptionConfiguration
                 ?? ModeRuntimeResolver.transcriptionConfiguration(transcriptionModelManager: transcriptionModelManager)
             let transcription = audioURL.map {
@@ -226,6 +233,7 @@ class VoiceInkEngine: NSObject, ObservableObject {
                         audioURL: audioURL,
                         transcriptionConfiguration: transcriptionConfiguration,
                         session: session,
+                        pipelinedCleanup: pipelinedCleanup,
                         contextStore: contextStore,
                         contextCaptureTasks: contextCaptureTasks,
                         sendAfterPaste: sendAfterPaste
@@ -249,6 +257,10 @@ class VoiceInkEngine: NSObject, ObservableObject {
             shouldCancelRecording = false
             partialTranscript = ""
             activeRecordingUseCase = recordingUseCase
+            activePipelinedCleanup?.cancel()
+            activePipelinedCleanup = nil
+            activeLiveTranscriptFeeder?.stop()
+            activeLiveTranscriptFeeder = nil
             clearActiveRecordingContext()
 
             if !recordingUseCase.isAssistantFollowUp {
@@ -360,6 +372,10 @@ class VoiceInkEngine: NSObject, ObservableObject {
                             if self.serviceRegistry.shouldUseRealtimeTranscription(for: transcriptionConfiguration),
                                 let contextStore = self.activeRecordingContextStore
                             {
+                                let pipelinedCleanup = self.makePipelinedCleanupIfEnabled(for: recordingUseCase)
+                                self.activePipelinedCleanup = pipelinedCleanup
+                                self.logger.notice(
+                                    "Pipelined cleanup session active=\(pipelinedCleanup != nil, privacy: .public)")
                                 let session = self.serviceRegistry.createSession(
                                     for: transcriptionConfiguration,
                                     onPartialTranscript: { [weak self] partial in
@@ -371,6 +387,11 @@ class VoiceInkEngine: NSObject, ObservableObject {
                                                 return
                                             }
                                             self.partialTranscript = partial
+                                        }
+                                    },
+                                    onConfirmedTranscript: { [weak pipelinedCleanup] confirmed in
+                                        Task { @MainActor in
+                                            pipelinedCleanup?.feed(confirmed: confirmed)
                                         }
                                     }
                                 )
@@ -395,8 +416,30 @@ class VoiceInkEngine: NSObject, ObservableObject {
                             } else {
                                 self.currentSession = nil
                                 self.currentSessionTranscriptionConfiguration = nil
-                                self.recorder.onAudioChunk = nil
                                 _ = realtimeAudioGate.reset()
+                                // Without streaming, settled sentences come from repeated passes
+                                // of the normal speech model over the audio so far.
+                                if let pipelinedCleanup = self.makePipelinedCleanupIfEnabled(for: recordingUseCase) {
+                                    let model = transcriptionConfiguration.model
+                                    let context = transcriptionConfiguration.requestContext
+                                    let feeder = LiveTranscriptFeeder(
+                                        transcribe: { [weak self] url in
+                                            guard let self else { throw CancellationError() }
+                                            return try await self.serviceRegistry.transcribe(
+                                                audioURL: url, model: model, context: context)
+                                        },
+                                        onSettledText: { [weak pipelinedCleanup] text in
+                                            pipelinedCleanup?.feed(confirmed: text, sentencesComplete: true)
+                                        }
+                                    )
+                                    self.activePipelinedCleanup = pipelinedCleanup
+                                    self.activeLiveTranscriptFeeder = feeder
+                                    self.recorder.onAudioChunk = feeder.receive
+                                    feeder.start()
+                                    self.logger.notice("Pipelined cleanup session active=true source=live-passes")
+                                } else {
+                                    self.recorder.onAudioChunk = nil
+                                }
                             }
 
                             self.scheduleVoiceInkRefinePreparation(for: startID)
@@ -590,6 +633,7 @@ class VoiceInkEngine: NSObject, ObservableObject {
         audioURL: URL,
         transcriptionConfiguration: TranscriptionRuntimeConfiguration?,
         session: TranscriptionSession?,
+        pipelinedCleanup: PipelinedCleanupSession? = nil,
         contextStore: RecordingContextSnapshotStore?,
         contextCaptureTasks: [Task<Void, Never>],
         sendAfterPaste: Bool
@@ -625,6 +669,7 @@ class VoiceInkEngine: NSObject, ObservableObject {
                 ModeRuntimeResolver.transcriptionFormattingConfiguration()
             },
             session: session,
+            pipelinedCleanup: pipelinedCleanup,
             triggerWordModeSelection: { [weak self] text in
                 self?.selectTriggerWordModeIfNeeded(for: text)
             },
@@ -917,7 +962,37 @@ class VoiceInkEngine: NSObject, ObservableObject {
         currentSessionTranscriptionConfiguration = nil
     }
 
+    /// A session that cleans the dictation in chunks while it is being spoken, when the
+    /// setting is on and this recording is plain dictation with cleanup enabled.
+    private func makePipelinedCleanupIfEnabled(for useCase: RecordingUseCase) -> PipelinedCleanupSession? {
+        guard UserDefaults.standard.bool(forKey: PipelinedCleanupSession.settingKey),
+            !useCase.isAssistantFollowUp,
+            let enhancementService,
+            let aiService = enhancementService.getAIService()
+        else {
+            return nil
+        }
+        let configuration = ModeRuntimeResolver.currentEnhancementConfiguration(
+            enhancementService: enhancementService,
+            aiService: aiService
+        )
+        guard configuration.isEnabled,
+            enhancementService.isConfigured(for: configuration),
+            ModeRuntimeResolver.outputConfiguration().outputMode != .respond
+        else {
+            return nil
+        }
+        return PipelinedCleanupSession { [weak enhancementService] text in
+            guard let enhancementService else { throw CancellationError() }
+            return try await enhancementService.enhance(text, configuration: configuration).text
+        }
+    }
+
     private func cancelCurrentSession() {
+        activePipelinedCleanup?.cancel()
+        activePipelinedCleanup = nil
+        activeLiveTranscriptFeeder?.stop()
+        activeLiveTranscriptFeeder = nil
         currentSession?.cancel()
         currentSession = nil
         currentSessionTranscriptionConfiguration = nil

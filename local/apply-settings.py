@@ -68,6 +68,7 @@ def main() -> None:
         pasteMethod="appleScript",       # macOS 27 drops keypresses the app posts itself
         useAppleScriptPaste=True,
         ShowLiveTranscript=False,
+        PipelinedCleanup=True,  # clean long dictations in chunks while speaking
         selectedStartSoundSelection="none",
         selectedStopSoundSelection="none",
         SUEnableAutomaticChecks=False,   # no update checks

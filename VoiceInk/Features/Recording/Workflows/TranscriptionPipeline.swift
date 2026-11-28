@@ -55,6 +55,7 @@ class TranscriptionPipeline {
         transcriptionConfiguration: TranscriptionRuntimeConfiguration,
         formattingConfiguration resolveFormattingConfiguration: @escaping () -> TranscriptionFormattingConfiguration,
         session: TranscriptionSession?,
+        pipelinedCleanup: PipelinedCleanupSession? = nil,
         triggerWordModeSelection: @escaping (String) -> String? = { _ in nil },
         enhancementConfiguration: @escaping () -> EnhancementRuntimeConfiguration?,
         vocabularyPreparation: RecordingVocabularyPreparation,
@@ -68,7 +69,9 @@ class TranscriptionPipeline {
         onDismiss: @escaping () async -> Void,
         assistant: AssistantHooks = .inactive
     ) async {
+        var pipelinedCleanup = pipelinedCleanup
         defer {
+            pipelinedCleanup?.cancel()
             cancelContextCapture()
             vocabularyPreparation.finish()
         }
@@ -135,6 +138,9 @@ class TranscriptionPipeline {
                 let processedText = triggerWordModeSelection(text)
             {
                 text = processedText
+                // A trigger word can switch the prompt, so chunks cleaned with the old one are dropped.
+                pipelinedCleanup?.cancel()
+                pipelinedCleanup = nil
             }
 
             text = try await vocabulary.correctTranscription(text)
@@ -226,19 +232,35 @@ class TranscriptionPipeline {
                             resolvedEnhancementConfiguration.modelName
                             ?? resolvedEnhancementConfiguration.provider?.defaultModel
                         transcription.promptName = resolvedEnhancementConfiguration.prompt?.title
-                        let enhancementResult = try await enhancementService.enhance(
-                            textForAI,
-                            configuration: resolvedEnhancementConfiguration,
-                            contextSnapshot: contextSnapshot,
-                            vocabulary: vocabulary
-                        )
-                        transcription.enhancedText = enhancementResult.text
-                        transcription.promptName =
-                            enhancementResult.promptName ?? resolvedEnhancementConfiguration.prompt?.title
-                        transcription.enhancementDuration = enhancementResult.duration
-                        transcription.aiRequestSystemMessage = enhancementResult.systemMessage
-                        transcription.aiRequestUserMessage = enhancementResult.userMessage
-                        finalText = enhancementResult.text
+                        // Chunks cleaned while speaking: only the last one is still outstanding.
+                        let pipelinedStart = Date()
+                        if !shouldRespondInRecorder,
+                            let pipelined = await pipelinedCleanup?.finish(finalText: textForAI)
+                        {
+                            let wait = Date().timeIntervalSince(pipelinedStart)
+                            logger.notice(
+                                "Pipelined cleanup chunks=\(pipelined.chunkCount, privacy: .public) rawFallbacks=\(pipelined.rawFallbacks, privacy: .public) repairedJoins=\(pipelined.repairedJoins, privacy: .public) wait=\(wait, format: .fixed(precision: 2), privacy: .public)s"
+                            )
+                            let pipelinedText = WordReplacementService.shared.applyReplacements(
+                                to: pipelined.text, using: modelContext)
+                            transcription.enhancedText = pipelinedText
+                            transcription.enhancementDuration = wait
+                            finalText = pipelinedText
+                        } else {
+                            let enhancementResult = try await enhancementService.enhance(
+                                textForAI,
+                                configuration: resolvedEnhancementConfiguration,
+                                contextSnapshot: contextSnapshot,
+                                vocabulary: vocabulary
+                            )
+                            transcription.enhancedText = enhancementResult.text
+                            transcription.promptName =
+                                enhancementResult.promptName ?? resolvedEnhancementConfiguration.prompt?.title
+                            transcription.enhancementDuration = enhancementResult.duration
+                            transcription.aiRequestSystemMessage = enhancementResult.systemMessage
+                            transcription.aiRequestUserMessage = enhancementResult.userMessage
+                            finalText = enhancementResult.text
+                        }
                     } catch {
                         let errorDescription = EnhancementFailureFormatter.description(for: error)
                         let failureMessage = EnhancementFailureFormatter.message(description: errorDescription)

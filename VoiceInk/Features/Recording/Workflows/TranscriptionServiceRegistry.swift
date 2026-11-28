@@ -64,14 +64,16 @@ class TranscriptionServiceRegistry {
 
     /// Creates a streaming or file-based session for the resolved transcription configuration.
     func createSession(
-        for configuration: TranscriptionRuntimeConfiguration, onPartialTranscript: ((String) -> Void)? = nil
+        for configuration: TranscriptionRuntimeConfiguration, onPartialTranscript: ((String) -> Void)? = nil,
+        onConfirmedTranscript: ((String) -> Void)? = nil
     ) -> TranscriptionSession {
         let model = configuration.model
 
         if shouldUseRealtimeTranscription(for: configuration) {
             let streamingService = StreamingTranscriptionService(
                 fluidAudioService: model.provider == .fluidAudio ? fluidAudioTranscriptionService : nil,
-                onPartialTranscript: onPartialTranscript
+                onPartialTranscript: onPartialTranscript,
+                onConfirmedTranscript: onConfirmedTranscript
             )
             let fallback = service(for: model.provider)
             return StreamingTranscriptionSession(streamingService: streamingService, fallbackService: fallback)

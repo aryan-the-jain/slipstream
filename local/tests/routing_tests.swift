@@ -65,5 +65,86 @@ check(
     EnhancementDriftGuard.driftReason(raw: "can i drain it on my voice", cleaned: "Can I train it on my voice?") == nil,
     "accepts a one-word sound-alike fix")
 
+// MARK: Chunker — cutting a dictation while it is still being spoken
+
+func sentence(_ n: Int, _ tag: String) -> String {
+    (["\(tag.capitalized)"] + Array(repeating: tag, count: n - 1)).joined(separator: " ") + "."
+}
+
+check(CleanupChunker.nextChunk(in: "This is short. And so is") == nil, "waits when little has been said")
+check(CleanupChunker.nextChunk(in: sentence(60, "long")) == nil, "never sends the last sentence: it may still grow")
+do {
+    let pending = [sentence(20, "one"), sentence(20, "two"), sentence(20, "three"), "and then"].joined(separator: " ")
+    let cut = CleanupChunker.nextChunk(in: pending)
+    check(cut?.chunk == sentence(20, "one") + " " + sentence(20, "two"), "cuts at a sentence end below the target")
+    check(cut?.rest.trimmingCharacters(in: .whitespaces) == sentence(20, "three") + " and then", "keeps the rest for later")
+}
+do {
+    let pending = [sentence(40, "one"), "No wait, " + sentence(10, "two"), sentence(10, "three"), "tail"].joined(separator: " ")
+    let cut = CleanupChunker.nextChunk(in: pending)
+    check(cut?.chunk.contains("No wait") == true, "a correction stays with the sentence it corrects")
+}
+do {
+    let pending = sentence(50, "one") + " Actually scrap"
+    check(CleanupChunker.nextChunk(in: pending) == nil, "holds a full chunk back while a correction is being spoken")
+    check(CleanupChunker.nextChunk(in: sentence(50, "one") + " Then we")?.chunk == sentence(50, "one"), "sends a full chunk once more speech follows")
+}
+
+do {
+    let pending = sentence(10, "one") + " " + sentence(12, "two")
+    check(CleanupChunker.nextChunk(in: pending, minWords: 18, lastSentenceComplete: true) == nil, "a small chunk waits while the model is busy")
+    check(
+        CleanupChunker.nextChunk(in: pending, minWords: 18, lastSentenceComplete: true, modelIdle: true)?.chunk == pending,
+        "a small chunk goes out at once when the model is idle")
+    check(
+        CleanupChunker.nextChunk(in: sentence(10, "one"), minWords: 18, lastSentenceComplete: true, modelIdle: true) == nil,
+        "too little text is not worth a request")
+}
+
+// MARK: Chunker — which sentences are settled while still recording
+
+check(CleanupChunker.sentences("One. Two? Three") == ["One.", "Two?", "Three"], "splits sentences")
+check(
+    CleanupChunker.agreedText(passes: ["One two. Three four. Fi", "One two. Three four. Five six. Sev"])
+        == "One two. Three four.", "settles what the passes agree on, never the last sentence")
+check(
+    CleanupChunker.agreedText(passes: ["One two. Three for. Five", "One two. Three four. Five six. Sev"])
+        == "One two.", "stops at the first word the passes disagree on")
+check(
+    CleanupChunker.agreedText(passes: ["One two three. Four", "One two three. Four five. Six", "One, two. Three. Four five. Six sev"])
+        == "One, two. Three.", "compares words, not punctuation, and uses the latest wording")
+check(
+    CleanupChunker.agreedText(passes: ["One two. Three.", "One two. Three."]) == "One two.",
+    "a transcript that ends in a full stop still holds its last sentence back")
+check(CleanupChunker.agreedText(passes: ["One two. Three."]) == "", "one pass on its own settles nothing")
+
+// MARK: Chunker — finding what is left after the sent chunks
+
+check(
+    CleanupChunker.remainder(of: "We went to the shop today. Then we came home.", afterSent: "We went to the shop today.")
+        == "Then we came home.", "finds the rest after the sent words")
+check(
+    CleanupChunker.remainder(of: "We went to Tesco and the big shop in town today. Then we came home.", afterSent: "we went to tescos and the big shop in town today")
+        == "Then we came home.", "tolerates a changed word before the anchor")
+check(
+    CleanupChunker.remainder(of: "We went to the shop today.", afterSent: "We went to the shop today.") == "",
+    "nothing left when everything was sent")
+check(
+    CleanupChunker.remainder(of: "Something else entirely was said here in the end.", afterSent: "We went to the shop today.") == nil,
+    "gives up when the sent words are not in the final text")
+check(
+    CleanupChunker.remainder(
+        of: "We went to the big shop in the town centre today. Then we came home.",
+        afterSent: "We went to the big shop in a town center today.") == "Then we came home.",
+    "tolerates two changed words near the end of what was sent")
+
+// MARK: Chunker — joins
+
+check(CleanupChunker.joinFlag(previousClean: "First part.", nextRaw: "Then the second.", nextClean: "Then the second.") == nil, "clean join passes")
+check(CleanupChunker.joinFlag(previousClean: "First part.", nextRaw: "No wait, not that.", nextClean: "Not that.") != nil, "flags a correction across a join")
+check(CleanupChunker.joinFlag(previousClean: "To do:\n- Milk\n- Eggs", nextRaw: "bread and butter", nextClean: "- Bread\n- Butter") != nil, "flags a list split across a join")
+check(CleanupChunker.joinFlag(previousClean: "And then we went to the", nextRaw: "shop today.", nextClean: "Shop today.") != nil, "flags an unfinished sentence")
+check(CleanupChunker.join(["One.", " Two. ", ""]) == "One.\n\nTwo.", "joins pieces as paragraphs")
+
 print(failures == 0 ? "All routing checks passed." : "\(failures) routing check(s) failed.")
 exit(failures == 0 ? 0 : 1)
