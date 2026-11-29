@@ -1,4 +1,4 @@
-# Pipelined cleanup
+# Pipelined cleanup (Slipstream)
 
 How long dictations were made to feel closer to short ones: the idea, the experiment, what broke when it met the real app, and the numbers after. It is in the app behind the `PipelinedCleanup` setting.
 
