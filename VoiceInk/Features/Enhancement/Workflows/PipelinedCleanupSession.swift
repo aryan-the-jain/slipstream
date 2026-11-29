@@ -133,7 +133,7 @@ final class PipelinedCleanupSession {
         }
 
         return Result(
-            text: CleanupChunker.join(cleaned),
+            text: CleanupChunker.assemble(cleaned: cleaned, raws: raws, finalText: finalText),
             chunkCount: pieces.count,
             rawFallbacks: rawFallbacks,
             repairedJoins: repairedJoins

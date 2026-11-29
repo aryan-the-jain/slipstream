@@ -119,9 +119,17 @@ enum CleanupChunker {
     /// of them to differ. Returns nil when they can't be found; the caller then cleans the
     /// whole transcript in one request.
     static func remainder(of text: String, afterSent sent: String) -> String? {
+        guard !words(in: sent).isEmpty else { return text }
+        guard let end = endOfSent(in: text, sent: sent) else { return nil }
+        // Drop the punctuation that closed the last sent sentence.
+        return String(text[end...].drop { ".?!,;:\"')] \n\t".contains($0) })
+    }
+
+    /// Where the sent words end inside `text`: just after the last of them.
+    private static func endOfSent(in text: String, sent: String) -> String.Index? {
         let sentWords = words(in: sent).map(\.word)
         let textWords = words(in: text)
-        guard !sentWords.isEmpty else { return text }
+        guard !sentWords.isEmpty else { return text.startIndex }
         let anchor = Array(sentWords.suffix(8))
         let allowedMisses = anchor.count >= 6 ? 2 : 0
         let expected = sentWords.count - 1
@@ -142,9 +150,7 @@ enum CleanupChunker {
             if better { best = (position, misses) }
         }
         guard let best else { return nil }
-        let tail = text[textWords[best.position].range.upperBound...]
-        // Drop the punctuation that closed the last sent sentence.
-        return String(tail.drop { ".?!,;:\"')] \n\t".contains($0) })
+        return textWords[best.position].range.upperBound
     }
 
     // MARK: Joining
@@ -166,6 +172,122 @@ enum CleanupChunker {
         pieces.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
             .joined(separator: "\n\n")
+    }
+
+    // MARK: Putting the cleaned chunks back together
+
+    /// What the final transcript has between two neighbouring words.
+    enum Seam: Equatable {
+        case paragraph
+        case sentence
+        /// The same sentence carries on. `comma`: the transcript has a comma here.
+        /// `capital`: the next word is capitalised anyway (a name, "I").
+        case continuation(comma: Bool, capital: Bool)
+    }
+
+    /// Joins cleaned chunks so that the line breaks follow the dictation, not the chunks.
+    ///
+    /// Chunks are cut while the speaker is still talking, from passes that may punctuate
+    /// differently from the final transcript, and each chunk is cleaned on its own. So the
+    /// places where chunks meet, and the blank lines the model adds inside a short chunk,
+    /// say nothing about where a thought ends. The final transcript does: it comes from one
+    /// pass over the whole recording. Every join and every break is checked against it.
+    static func assemble(cleaned: [String], raws: [String], finalText: String) -> String {
+        var result = ""
+        var start = finalText.startIndex
+        var seam: Seam?
+        for index in cleaned.indices {
+            let isLast = index == cleaned.count - 1
+            let end = isLast
+                ? finalText.endIndex
+                : endOfSent(in: finalText, sent: raws[0...index].joined(separator: " "))
+            var piece = cleaned[index].trimmingCharacters(in: .whitespacesAndNewlines)
+            if let end, start <= end {
+                piece = settleBreaks(in: piece, against: String(finalText[start..<end]))
+            }
+            if !piece.isEmpty {
+                result = result.isEmpty ? piece : glue(result, piece, seam: seam)
+            }
+            seam = end.flatMap { self.seam(in: finalText, at: $0) }
+            if let end, start <= end { start = end }
+        }
+        return result
+    }
+
+    /// The seam in `text` at `index`, which sits just after a word.
+    static func seam(in text: String, at index: String.Index) -> Seam? {
+        let gap = text[index...].prefix { !($0.isLetter || $0.isNumber) }
+        guard gap.endIndex < text.endIndex else { return nil }
+        if gap.contains("\n") { return .paragraph }
+        if gap.contains(where: { ".?!".contains($0) }) { return .sentence }
+        return .continuation(comma: gap.contains(","), capital: text[gap.endIndex].isUppercase)
+    }
+
+    private static func glue(_ previous: String, _ next: String, seam: Seam?) -> String {
+        let lastLine = previous.split(separator: "\n", omittingEmptySubsequences: true).last.map(String.init) ?? ""
+        let firstLine = next.split(separator: "\n", omittingEmptySubsequences: true).first.map(String.init) ?? ""
+        let previousIsList = matches(listLine, lastLine)
+        let nextIsList = matches(listLine, firstLine)
+        if nextIsList, previousIsList || lastLine.hasSuffix(":") { return previous + "\n" + next }
+        if nextIsList || previousIsList { return previous + "\n\n" + next }
+
+        switch seam {
+        case .paragraph:
+            return previous + "\n\n" + next
+        case .sentence, nil:
+            return previous + " " + next
+        case .continuation(let comma, let capital):
+            // One sentence was cut in two. Undo the full stop and the capital the cut added.
+            guard previous.hasSuffix("."), !previous.hasSuffix("..") else { return previous + " " + next }
+            var head = String(previous.dropLast())
+            if comma, let last = head.last, !",;:".contains(last) { head += "," }
+            return head + " " + (capital ? next : lowercasingFirstWord(next))
+        }
+    }
+
+    /// Lowercases the first letter, unless the word is "I" or written in capitals.
+    private static func lowercasingFirstWord(_ text: String) -> String {
+        let firstWord = text.prefix { $0.isLetter || $0 == "'" }
+        guard let first = firstWord.first, first.isUppercase else { return text }
+        if firstWord == "I" || firstWord.hasPrefix("I'") { return text }
+        if firstWord.count > 1, firstWord.dropFirst().allSatisfy(\.isUppercase) { return text }
+        return first.lowercased() + text.dropFirst()
+    }
+
+    private static let proseBreak = try! NSRegularExpression(pattern: #"[ \t]*\n[ \t\n]*"#)
+
+    /// Keeps a line break inside a cleaned chunk only where the transcript has one too.
+    ///
+    /// Lists, greetings and sign-offs are left alone: a break is only reconsidered when it
+    /// sits between two ordinary sentences.
+    static func settleBreaks(in cleaned: String, against transcript: String) -> String {
+        let transcriptWords = words(in: transcript)
+        var result = cleaned
+        let source = cleaned as NSString
+        for match in proseBreak.matches(in: cleaned, range: NSRange(location: 0, length: source.length)).reversed() {
+            let before = source.substring(to: match.range.location)
+            let after = source.substring(from: match.range.location + match.range.length)
+            let lineBefore = before.split(separator: "\n", omittingEmptySubsequences: true).last.map(String.init) ?? ""
+            let lineAfter = after.split(separator: "\n", omittingEmptySubsequences: true).first.map(String.init) ?? ""
+            guard let lastCharacter = lineBefore.trimmingCharacters(in: .whitespaces).last,
+                ".?!\"')".contains(lastCharacter),
+                !matches(listLine, lineBefore), !matches(listLine, lineAfter),
+                !(wordCount(lineAfter) <= 3 && lineAfter.hasSuffix(","))  // a sign-off
+            else { continue }
+
+            // Find the words just before the break in the transcript and look at what follows.
+            let anchor = words(in: before).suffix(3).map(\.word)
+            var keepsBreak = false
+            if !anchor.isEmpty, transcriptWords.count >= anchor.count {
+                for position in (anchor.count - 1)..<transcriptWords.count
+                where transcriptWords[(position - anchor.count + 1)...position].map(\.word) == anchor {
+                    keepsBreak = seam(in: transcript, at: transcriptWords[position].range.upperBound) == .paragraph
+                    break
+                }
+            }
+            result = (result as NSString).replacingCharacters(in: match.range, with: keepsBreak ? "\n\n" : " ")
+        }
+        return result
     }
 
     // MARK: Helpers

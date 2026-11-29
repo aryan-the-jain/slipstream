@@ -80,7 +80,8 @@ let feeder = LiveTranscriptFeeder(
     })
 feeder.start()
 
-// Play the audio in at the speed it was spoken.
+// Play the audio in at the speed it was spoken (REPLAY_SPEED=2 plays it twice as fast).
+let speed = Double(ProcessInfo.processInfo.environment["REPLAY_SPEED"] ?? "") ?? 1
 let receive = feeder.receive
 let step = 3_200  // 0.1 s
 var offset = 0
@@ -88,14 +89,15 @@ while offset < pcm.count {
     let end = min(offset + step, pcm.count)
     receive(pcm.subdata(in: offset..<end))
     offset = end
-    try await Task.sleep(nanoseconds: 100_000_000)
+    try await Task.sleep(nanoseconds: UInt64(100_000_000 / speed))
 }
 
 // Key released.
 feeder.stop()
 let released = Date()
 print("\(clock()) key released")
-let finalText = try await transcribe(recordingURL)
+// The app splits the final transcript into paragraphs before cleanup; do the same here.
+let finalText = ParagraphFormatter.format(try await transcribe(recordingURL))
 let transcribed = Date()
 let result = await session.finish(finalText: finalText)
 let wait = Date().timeIntervalSince(released)

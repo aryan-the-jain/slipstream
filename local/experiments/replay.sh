@@ -12,6 +12,7 @@ swiftc -O -o "$out/replay" \
   VoiceInk/Features/Enhancement/Routing/CleanupChunker.swift \
   VoiceInk/Features/Enhancement/Workflows/PipelinedCleanupSession.swift \
   VoiceInk/Features/Enhancement/Workflows/LiveTranscriptFeeder.swift \
+  VoiceInk/Infrastructure/TextProcessing/ParagraphFormatter.swift \
   local/experiments/replay/main.swift 2>&1 | grep -E "error" || true
 for recording in "$@"; do
   echo "=== $recording"

@@ -122,13 +122,26 @@ One more change came from watching it run: a chunk used to wait until 45 words h
 - The simulation predicted about 1.7 s. The real figure is higher because settled text trails what you have said by a sentence or two, so more is left to clean at release than the simulation assumed.
 - No chunk was rejected by the drift guard and no join was flagged, across 21 chunks.
 
+## Line breaks that follow the dictation
+
+The first live long dictations showed the chunks in the output. Every join was a blank line, so paragraphs fell wherever a chunk happened to be cut. Worse, a pass during recording sometimes put a full stop where the final transcript has none, so one sentence came out as two paragraphs: "if you call the function in part A of the code." / "The function lives at the same place".
+
+The fix uses something already there at release: the final transcript, from one pass over the whole recording, with its own punctuation and paragraphs. For each join, look at what that transcript has between the two words on either side:
+
+- a paragraph break: join with a blank line;
+- a sentence end: join with a space;
+- neither: it was one sentence, so drop the full stop and the capital the cut added.
+
+The same check runs on the blank lines the model adds inside a chunk, which it does far more readily when it only sees 30 words. Lists, greetings and sign-offs are left alone. None of this calls the model, so it adds no wait.
+
 ## What this doesn't show yet
 
 - **Four recordings from one speaker.** Enough to ship behind a setting, not enough to promise a number.
-- **The replay is not the app.** It runs the same chunking, settling and joining code, but calls the speech model through a command-line tool and the cleanup model directly. Inside the app, the path from microphone to paste has been built and installed but not yet timed on a long dictation.
+- **The replay is not the app.** It runs the same chunking, settling and joining code, but calls the speech model through a command-line tool and the cleanup model directly.
 - **Corrections across a chunk boundary stay in.** "Mod it with, no, you don't have to mod it" was left as spoken, because each chunk is cleaned without its neighbours. A single request sometimes tidies that.
 - **The join repair has still never run**, because no join has been flagged.
-- **Formatting that spans the whole dictation**, such as one long list, comes out in pieces. Chunks are joined as paragraphs.
+- **Formatting that spans the whole dictation** is only partly handled. A list split across two chunks is kept as one list, but the model never sees the whole dictation at once.
+- **Live timings so far:** three long dictations waited 2.2 s, 2.5 s and 4.7 s, the last one 192 seconds and 304 words in 8 chunks.
 
 ## Next
 

@@ -175,5 +175,44 @@ check(CleanupChunker.joinFlag(previousClean: "To do:\n- Milk\n- Eggs", nextRaw: 
 check(CleanupChunker.joinFlag(previousClean: "And then we went to the", nextRaw: "shop today.", nextClean: "Shop today.") != nil, "flags an unfinished sentence")
 check(CleanupChunker.join(["One.", " Two. ", ""]) == "One.\n\nTwo.", "joins pieces as paragraphs")
 
+// MARK: Chunker — line breaks follow the dictation, not the chunks
+
+do {
+    let final = "We went to the shop today. Then we came home.\n\nThe next day it rained, so we stayed in and read."
+    check(
+        CleanupChunker.assemble(
+            cleaned: ["We went to the shop today.", "Then we came home.", "The next day it rained.", "So we stayed in and read."],
+            raws: ["We went to the shop today.", "Then we came home.", "The next day it rained.", "So we stayed in and read."],
+            finalText: final)
+            == "We went to the shop today. Then we came home.\n\nThe next day it rained, so we stayed in and read.",
+        "a sentence end joins with a space, a paragraph with a blank line, a cut sentence is mended")
+}
+check(
+    CleanupChunker.assemble(
+        cleaned: ["So if you call it in part A.", "I want to return there."],
+        raws: ["So if you call it in part A.", "I want to return there."],
+        finalText: "So if you call it in part A I want to return there.")
+        == "So if you call it in part A I want to return there.",
+    "a mended sentence keeps the capital of I")
+check(
+    CleanupChunker.assemble(
+        cleaned: ["Tomorrow I need to:\n- Finish the coursework", "- Go to the gym\n- Email the speaker"],
+        raws: ["tomorrow i need to finish the coursework", "go to the gym and email the speaker"],
+        finalText: "tomorrow i need to finish the coursework go to the gym and email the speaker")
+        == "Tomorrow I need to:\n- Finish the coursework\n- Go to the gym\n- Email the speaker",
+    "a list split across chunks stays one list")
+check(
+    CleanupChunker.settleBreaks(
+        in: "That is 2¹³.\n\nThat is 8192 bytes.  \nAnd it wins.", against: "That is 2 to the power 13. That is 8192 bytes.\n\nAnd it wins.")
+        == "That is 2¹³. That is 8192 bytes.\n\nAnd it wins.",
+    "a break inside a chunk stays only where the transcript has one")
+check(
+    CleanupChunker.settleBreaks(in: "Hey Sam,\n\nThanks for the help.\n\nCheers,\nAryan", against: "hey sam thanks for the help cheers aryan")
+        == "Hey Sam,\n\nThanks for the help.\n\nCheers,\nAryan",
+    "greetings and sign-offs keep their lines")
+check(
+    CleanupChunker.settleBreaks(in: "I need to:\n- Pack\n- Leave", against: "i need to pack and leave") == "I need to:\n- Pack\n- Leave",
+    "lists keep their lines")
+
 print(failures == 0 ? "All routing checks passed." : "\(failures) routing check(s) failed.")
 exit(failures == 0 ? 0 : 1)
