@@ -50,30 +50,19 @@ struct MetricTintBackground: View {
 
     var body: some View {
         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            .fill(
-                LinearGradient(
-                    gradient: Gradient(stops: [
-                        .init(color: color.opacity(0.15), location: 0),
-                        .init(color: AppTheme.Surface.window.opacity(0.1), location: 0.6),
-                    ]),
-                    startPoint: .top,
-                    endPoint: .bottom
+            .fill(AppTheme.Surface.card)
+            .overlay(alignment: .top) {
+                // A thin band of the metric's colour along the top edge, in place of a gradient.
+                UnevenRoundedRectangle(
+                    topLeadingRadius: cornerRadius, topTrailingRadius: cornerRadius, style: .continuous
                 )
-            )
+                .fill(color)
+                .frame(height: 3)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .stroke(
-                        LinearGradient(
-                            gradient: Gradient(colors: [
-                                AppTheme.Border.subtle,
-                                AppTheme.Border.subtle.opacity(0.4),
-                            ]),
-                            startPoint: .top,
-                            endPoint: .bottom
-                        ),
-                        lineWidth: 1
-                    )
+                    .stroke(AppTheme.Border.card, lineWidth: 1)
             )
-            .shadow(color: Color.black.opacity(0.05), radius: 5, y: 3)
     }
 }

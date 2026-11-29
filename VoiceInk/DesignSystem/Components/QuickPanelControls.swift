@@ -82,13 +82,8 @@ struct QuickPanelScrollEdge<Content: View>: View {
 
     var body: some View {
         ZStack(alignment: edge == .top ? .top : .bottom) {
-            VisualEffectView(material: .hudWindow, blendingMode: .withinWindow)
+            AppTheme.Surface.window
                 .mask(edgeMask)
-                .allowsHitTesting(false)
-
-            VisualEffectView(material: .hudWindow, blendingMode: .withinWindow)
-                .opacity(0.30)
-                .mask(emphasisMask)
                 .allowsHitTesting(false)
 
             content()
@@ -108,24 +103,6 @@ struct QuickPanelScrollEdge<Content: View>: View {
                 : [
                     .init(color: .clear, location: 0),
                     .init(color: .black.opacity(0.92), location: 0.40),
-                    .init(color: .black, location: 1),
-                ],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-    }
-
-    private var emphasisMask: some View {
-        LinearGradient(
-            stops: edge == .top
-                ? [
-                    .init(color: .black, location: 0),
-                    .init(color: .black.opacity(0.88), location: 0.58),
-                    .init(color: .clear, location: 1),
-                ]
-                : [
-                    .init(color: .clear, location: 0),
-                    .init(color: .black.opacity(0.88), location: 0.42),
                     .init(color: .black, location: 1),
                 ],
             startPoint: .top,

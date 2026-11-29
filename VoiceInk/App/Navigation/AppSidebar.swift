@@ -23,6 +23,10 @@ struct AppSidebar: View {
 
             Spacer(minLength: 16)
 
+            TerminalRule(color: AppTheme.Sidebar.rule, accent: AppTheme.Sidebar.selectedFill)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 10)
+
             sidebarSection(ViewType.secondaryItems)
                 .padding(.bottom, 14)
         }
@@ -30,13 +34,13 @@ struct AppSidebar: View {
     }
 
     private var sidebarBackground: some View {
-        VisualEffectView(material: .sidebar, blendingMode: .behindWindow)
+        AppTheme.Sidebar.background
             .ignoresSafeArea(.container, edges: .top)
     }
 
     private var sidebarDivider: some View {
         Rectangle()
-            .fill(AppTheme.Border.control.opacity(0.55))
+            .fill(AppTheme.Sidebar.rule)
             .frame(width: 1)
             .ignoresSafeArea(.container, edges: .top)
     }
@@ -94,43 +98,15 @@ private extension ViewType {
         switch self {
         case .dashboard: return "gauge.medium"
         case .transcribeAudio: return "waveform.path"
-        case .history: return "doc.text.fill"
+        case .history: return "doc.text"
         case .models: return "cpu"
-        case .modes: return "sparkles.square.fill.on.square"
-        case .audio: return "mic.fill"
-        case .dictionary: return "text.book.closed.fill"
-        case .settings: return "gearshape.fill"
-        case .license: return "checkmark.seal.fill"
+        case .modes: return "square.on.square"
+        case .audio: return "mic"
+        case .dictionary: return "text.book.closed"
+        case .settings: return "gearshape"
+        case .license: return "checkmark.seal"
         }
     }
-
-    var sidebarIconStyle: SidebarIconStyle {
-        switch self {
-        case .dashboard:
-            return .init(background: AppTheme.Sidebar.dashboard)
-        case .modes:
-            return .init(background: AppTheme.Sidebar.modes)
-        case .models:
-            return .init(background: AppTheme.Sidebar.models)
-        case .audio:
-            return .init(background: AppTheme.Sidebar.fallback)
-        case .dictionary:
-            return .init(background: AppTheme.Sidebar.dictionary)
-        case .history:
-            return .init(background: AppTheme.Sidebar.audio)
-        case .transcribeAudio:
-            return .init(background: AppTheme.Sidebar.transcribeAudio)
-        case .settings:
-            return .init(background: AppTheme.Sidebar.fallback)
-        case .license:
-            return .init(background: AppTheme.Sidebar.license)
-        }
-    }
-}
-
-private struct SidebarIconStyle {
-    let background: Color
-    var foreground: Color = .white
 }
 
 private struct SidebarItemButton: View {
@@ -138,87 +114,51 @@ private struct SidebarItemButton: View {
     let isSelected: Bool
     let action: () -> Void
 
+    @State private var isHovered = false
+
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 9) {
-                SidebarIconTile(
-                    systemName: viewType.icon,
-                    style: viewType.sidebarIconStyle
-                )
+            HStack(spacing: 10) {
+                Image(systemName: viewType.icon)
+                    .font(.system(size: 13, weight: .medium))
+                    .frame(width: 20)
 
                 Text(viewType.title)
                     .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium))
                     .lineLimit(1)
 
                 Spacer(minLength: 0)
+
+                if isSelected {
+                    Rectangle()
+                        .fill(AppTheme.Sidebar.selectedText)
+                        .frame(width: 5, height: 5)
+                        .rotationEffect(.degrees(45))
+                }
             }
-            .foregroundStyle(isSelected ? selectedForegroundColor : Color.primary)
-            .padding(.leading, 8)
-            .padding(.trailing, 10)
-            .frame(height: 38)
+            .foregroundStyle(foreground)
+            .padding(.leading, 12)
+            .padding(.trailing, 14)
+            .frame(height: 34)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(rowBackground)
-            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(Capsule(style: .continuous).fill(rowBackgroundColor))
+            .contentShape(Capsule(style: .continuous))
         }
         .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
         .help(viewType.title)
         .accessibilityLabel(viewType.title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .animation(.easeInOut(duration: 0.12), value: isSelected)
     }
 
-    private var rowBackground: some View {
-        RoundedRectangle(cornerRadius: 10, style: .continuous)
-            .fill(rowBackgroundColor)
-            .overlay {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(rowBorderColor, lineWidth: 1)
-            }
+    private var foreground: Color {
+        if isSelected { return AppTheme.Sidebar.selectedText }
+        return isHovered ? AppTheme.Sidebar.text : AppTheme.Sidebar.textMuted
     }
 
     private var rowBackgroundColor: Color {
-        if isSelected {
-            return Color(nsColor: .selectedContentBackgroundColor)
-        }
-
-        return .clear
-    }
-
-    private var rowBorderColor: Color {
-        isSelected ? selectedForegroundColor.opacity(0.18) : .clear
-    }
-
-    private var selectedForegroundColor: Color {
-        Color(nsColor: .alternateSelectedControlTextColor)
-    }
-}
-
-private struct SidebarIconTile: View {
-    let systemName: String
-    let style: SidebarIconStyle
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(style.background)
-                .overlay(alignment: .top) {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(Color.white.opacity(0.18))
-                        .frame(height: 11)
-                        .blendMode(.screen)
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.24), lineWidth: 0.5)
-                }
-                .shadow(color: Color.black.opacity(0.18), radius: 1.2, y: 1)
-
-            Image(systemName: systemName)
-                .font(.system(size: 14.5, weight: .semibold))
-                .symbolRenderingMode(.monochrome)
-                .foregroundStyle(style.foreground)
-                .shadow(color: Color.black.opacity(0.16), radius: 0.5, y: 0.5)
-        }
-        .frame(width: 24, height: 24)
+        if isSelected { return AppTheme.Sidebar.selectedFill }
+        return isHovered ? AppTheme.Sidebar.text.opacity(0.08) : .clear
     }
 }

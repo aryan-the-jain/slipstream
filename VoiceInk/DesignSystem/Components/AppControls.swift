@@ -32,7 +32,7 @@ struct AppIconButton: View {
         Button(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: iconSize, weight: .medium))
-                .foregroundColor(isDisabled ? .secondary.opacity(0.45) : .primary.opacity(0.7))
+                .foregroundColor(isDisabled ? AppTheme.Text.disabled : AppTheme.Text.primary.opacity(0.8))
                 .frame(width: size, height: size)
                 .background(
                     AppCardBackground(isSelected: false, cornerRadius: cornerRadius)
@@ -89,9 +89,9 @@ private struct AppActionButtonStyle: ButtonStyle {
             .padding(.horizontal, 14)
             .frame(height: 32)
             .background(backgroundColor)
-            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .clipShape(Capsule(style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                Capsule(style: .continuous)
                     .strokeBorder(borderColor, lineWidth: 1)
             }
             .opacity(isEnabled ? (configuration.isPressed ? 0.78 : 1) : 0.45)
@@ -116,8 +116,8 @@ private struct AppActionButtonStyle: ButtonStyle {
     private var borderColor: Color {
         switch kind {
         case .secondary: AppTheme.Border.control
-        case .primary: AppTheme.Accent.border
-        case .destructive: Color.white.opacity(0.14)
+        case .primary: AppTheme.Action.primaryBorder
+        case .destructive: Color.clear
         }
     }
 }
@@ -129,9 +129,8 @@ struct AppPanelHeader: View {
     var body: some View {
         HStack(spacing: 12) {
             Text(title)
-                .font(.headline)
-                .fontWeight(.semibold)
-                .foregroundColor(.primary)
+                .font(AppTheme.Font.title(17))
+                .foregroundColor(AppTheme.Text.primary)
 
             Spacer()
 
@@ -161,8 +160,8 @@ struct AppScreenHeader<Trailing: View>: View {
         HStack {
             HStack(spacing: 8) {
                 Text(title)
-                    .font(.system(size: 28, weight: .bold))
-                    .foregroundColor(.primary)
+                    .font(AppTheme.Font.title(30))
+                    .foregroundColor(AppTheme.Text.primary)
 
                 if let infoMessage {
                     if let infoURL {
@@ -180,8 +179,12 @@ struct AppScreenHeader<Trailing: View>: View {
         .frame(height: 40)
         .padding(.horizontal, 24)
         .padding(.top, 20)
-        .padding(.bottom, 12)
+        .padding(.bottom, 10)
         .frame(maxWidth: .infinity)
+        .overlay(alignment: .bottom) {
+            TerminalRule(accent: AppTheme.Accent.primary)
+                .padding(.horizontal, 24)
+        }
     }
 }
 

@@ -8,7 +8,12 @@ struct DashboardContent: View {
     private let logger = Logger(subsystem: "com.prakashjoshipax.voiceink", category: "DashboardContent")
     private static let fallbackDisplayName = String(localized: "there")
     private static let displayNameFontSize: CGFloat = 28
-    private static let displayNameFontWeight: NSFont.Weight = .bold
+    private static let displayNameFontWeight: NSFont.Weight = .semibold
+    private static let displayNameMeasuringFont: NSFont = {
+        let base = NSFont.systemFont(ofSize: displayNameFontSize, weight: displayNameFontWeight)
+        guard let serif = base.fontDescriptor.withDesign(.serif) else { return base }
+        return NSFont(descriptor: serif, size: displayNameFontSize) ?? base
+    }()
     private static let displayNameMinWidth: CGFloat = 72
     private static let displayNameMaxWidth: CGFloat = 280
     private static let displayNameHorizontalPadding: CGFloat = 8
@@ -359,7 +364,7 @@ struct DashboardContent: View {
     }
 
     private var displayNameFont: Font {
-        .system(size: Self.displayNameFontSize, weight: .bold, design: .rounded)
+        AppTheme.Font.title(Self.displayNameFontSize)
     }
 
     private var dismissingSpacer: some View {
@@ -641,7 +646,7 @@ struct DashboardContent: View {
         let name = isEditingDisplayName ? displayNameDraft : defaultedDisplayName
         let measuredWidth = (name as NSString).size(
             withAttributes: [
-                .font: NSFont.systemFont(ofSize: Self.displayNameFontSize, weight: Self.displayNameFontWeight)
+                .font: Self.displayNameMeasuringFont
             ]
         ).width
         return min(

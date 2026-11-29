@@ -189,6 +189,10 @@ To keep the cleanup model loaded, set `OLLAMA_KEEP_ALIVE=-1` in the Ollama servi
 - **Paste works on macOS 27.** Pasting goes through System Events, because the system drops keypresses the app posts itself.
 - **Permissions survive rebuilds.** `local/rebuild.sh` signs every build with the same self-signed certificate. An ad-hoc signature changes on every build and macOS then forgets the app's permissions.
 - **Text lands where you started.** The app remembers the window that had the cursor when you began speaking and pastes there.
+- **A new look for the whole app.** Every screen is redrawn in the recorder's three colours: a brown sidebar with a mint marker on the current page, cream or brown pages for light and dark mode, serif titles, and a hairline that starts at a dot and ends at a diamond. The colours live in one file, [`AppTheme.swift`](VoiceInk/DesignSystem/Theme/AppTheme.swift). `local/snapshot-ui.sh` writes a picture of every screen in both modes, for checking a change by eye.
+
+<img src="local/design/app-dark.png" width="400" alt="The model catalog in dark mode"> <img src="local/design/app-light.png" width="400" alt="The model catalog in light mode">
+
 - **A small recorder.** The 184×40 bar is replaced by a 76×22 pill with no text and no buttons: beads on a line that move with your voice, and a node that travels along it while the text is worked on.
 
 <img src="local/design/recorder-pill.png" width="640" alt="The recorder pill in five states: waiting, speaking, loud, transcribing and cleaning up">
