@@ -51,15 +51,15 @@ struct CompactRecorderPillFrame: View {
 
     private static let beadCount = 9
     private static let beadSpacing: CGFloat = 5
-    private static let maxStem: CGFloat = 6.5
+    private static let maxStem: CGFloat = 7.5
 
     var body: some View {
         Canvas { context, size in
             draw(in: &context, size: size)
         }
-        .background(Self.ink)
+        .background(Self.mint)
         .clipShape(Capsule(style: .continuous))
-        .overlay(Capsule(style: .continuous).strokeBorder(Self.cream.opacity(0.16), lineWidth: 0.5))
+        .overlay(Capsule(style: .continuous).strokeBorder(Self.ink, lineWidth: 1))
     }
 
     private func draw(in context: inout GraphicsContext, size: CGSize) {
@@ -67,64 +67,79 @@ struct CompactRecorderPillFrame: View {
         let lineStart: CGFloat = 10
         let lineEnd = size.width - 10
         let firstBead = (size.width - CGFloat(Self.beadCount - 1) * Self.beadSpacing) / 2
+        let traveller = travellerX(from: lineStart, to: lineEnd)
+
+        // A band of cream light that follows the travelling node.
+        if let traveller {
+            let band = CGRect(x: traveller - 16, y: 0, width: 32, height: size.height)
+            context.fill(
+                Path(band),
+                with: .linearGradient(
+                    Gradient(colors: [Self.cream.opacity(0), Self.cream.opacity(0.75), Self.cream.opacity(0)]),
+                    startPoint: CGPoint(x: band.minX, y: midY),
+                    endPoint: CGPoint(x: band.maxX, y: midY))
+            )
+        }
 
         // Hairline.
         var line = Path()
         line.move(to: CGPoint(x: lineStart, y: midY))
         line.addLine(to: CGPoint(x: lineEnd, y: midY))
-        context.stroke(line, with: .color(Self.cream.opacity(0.35)), lineWidth: 0.5)
-
-        let traveller = travellerX(from: lineStart, to: lineEnd)
+        context.stroke(line, with: .color(Self.ink.opacity(0.55)), lineWidth: 0.6)
 
         // Beads and their stems.
         for index in 0..<Self.beadCount {
             let x = firstBead + CGFloat(index) * Self.beadSpacing
             let direction: CGFloat = index.isMultiple(of: 2) ? -1 : 1
-            let (length, opacity) = bead(index: index, x: x, traveller: traveller)
+            let (length, swell) = bead(index: index, x: x, traveller: traveller)
             let tip = CGPoint(x: x, y: midY + direction * length)
 
             if length > 0.4 {
                 var stem = Path()
                 stem.move(to: CGPoint(x: x, y: midY))
                 stem.addLine(to: tip)
-                context.stroke(stem, with: .color(Self.cream.opacity(opacity * 0.8)), lineWidth: 0.8)
+                context.stroke(stem, with: .color(Self.ink), lineWidth: 1)
             }
-            let radius: CGFloat = 1.25
+            let radius: CGFloat = 1.3 + 0.9 * CGFloat(swell)
             context.fill(
                 Path(ellipseIn: CGRect(x: tip.x - radius, y: tip.y - radius, width: radius * 2, height: radius * 2)),
-                with: .color(Self.cream.opacity(opacity))
+                with: .color(Self.ink)
             )
         }
 
-        // Left terminal: a dot that is mint and breathing while listening.
-        let listening = phase == .listening
-        let breath = listening ? 0.75 + 0.25 * sin(time * 3.2) : 1
-        let dotRadius: CGFloat = 2.1
+        // Left terminal: a dot with a cream ring that pulses outwards while listening.
+        let dotRadius: CGFloat = 2.3
+        if phase == .listening {
+            let pulse = (time * 0.9).truncatingRemainder(dividingBy: 1)
+            let ring = dotRadius + 3.6 * CGFloat(pulse)
+            context.stroke(
+                Path(ellipseIn: CGRect(x: lineStart - ring, y: midY - ring, width: ring * 2, height: ring * 2)),
+                with: .color(Self.cream.opacity(1 - pulse)), lineWidth: 1.2)
+        }
         context.fill(
             Path(ellipseIn: CGRect(
                 x: lineStart - dotRadius, y: midY - dotRadius, width: dotRadius * 2, height: dotRadius * 2)),
-            with: .color((listening ? Self.mint : Self.cream).opacity(listening ? breath : 0.45))
+            with: .color(Self.ink)
         )
 
         // Right terminal: a diamond.
-        let half: CGFloat = 2.4
+        let half: CGFloat = 2.7
         var diamond = Path()
         diamond.move(to: CGPoint(x: lineEnd, y: midY - half))
         diamond.addLine(to: CGPoint(x: lineEnd + half, y: midY))
         diamond.addLine(to: CGPoint(x: lineEnd, y: midY + half))
         diamond.addLine(to: CGPoint(x: lineEnd - half, y: midY))
         diamond.closeSubpath()
-        context.fill(diamond, with: .color(Self.cream.opacity(0.7)))
+        context.fill(diamond, with: .color(Self.ink))
 
-        // The travelling node.
+        // The travelling node: solid ink while transcribing, a cream core while cleaning up.
         if let traveller {
-            let radius: CGFloat = 2.3
-            let colour = phase == .enhancing ? Self.mint : Self.cream
-            context.fill(
-                Path(ellipseIn: CGRect(
-                    x: traveller - radius, y: midY - radius, width: radius * 2, height: radius * 2)),
-                with: .color(colour)
-            )
+            let radius: CGFloat = 3
+            let node = CGRect(x: traveller - radius, y: midY - radius, width: radius * 2, height: radius * 2)
+            context.fill(Path(ellipseIn: node), with: .color(Self.ink))
+            if phase == .enhancing {
+                context.fill(Path(ellipseIn: node.insetBy(dx: 1.3, dy: 1.3)), with: .color(Self.cream))
+            }
         }
     }
 
@@ -141,24 +156,27 @@ struct CompactRecorderPillFrame: View {
         return start + (end - start) * CGFloat(eased)
     }
 
-    /// Stem length and opacity for one bead.
+    /// Stem length and how much the bead swells (0...1) for one bead.
     private func bead(index: Int, x: CGFloat, traveller: CGFloat?) -> (CGFloat, Double) {
         switch phase {
         case .waiting:
-            return (0, 0.4)
+            return (0, 0)
         case .listening:
             let loudness = pow(max(0, min(1, level)), 0.7)
             let centre = Double(Self.beadCount - 1) / 2
             let envelope = 1 - 0.45 * abs(Double(index) - centre) / centre
             let speed = 6.0 + Double(index % 3) * 1.7
             let wave = 0.45 + 0.55 * (0.5 + 0.5 * sin(time * speed + Double(index) * 1.3))
-            let length = Self.maxStem * CGFloat(loudness * envelope * wave)
-            return (length, 0.55 + 0.45 * loudness)
+            // A small idle ripple keeps the line alive between words.
+            let idle = 0.9 * (0.5 + 0.5 * sin(time * 2.4 - Double(index) * 0.7))
+            let length = max(CGFloat(idle), Self.maxStem * CGFloat(loudness * envelope * wave))
+            return (length, 0.25 * loudness)
         case .transcribing, .enhancing:
-            guard let traveller else { return (0, 0.4) }
-            let distance = Double(x - traveller) / 7
-            let near = exp(-distance * distance)
-            return (0, 0.3 + 0.7 * near)
+            guard let traveller else { return (0, 0) }
+            // The beads rise in the node's wake, a little behind it, so they never merge with it.
+            let distance = Double(x - traveller + 10) / 5
+            let wake = exp(-distance * distance)
+            return (CGFloat(3.4 * wake), 0)
         }
     }
 }

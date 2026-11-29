@@ -103,9 +103,11 @@ Four recordings is a small sample, and these come from a replay tool, not from t
 
 The recorder upstream is a 184×40 black bar with a record button, a level meter, a mode button and status text. For hold-to-talk none of that is needed, so it is replaced by a pill a quarter of the area with no text and no buttons.
 
-- **A line with beads on it.** Speaking pushes the beads out on thin stems, alternating up and down.
-- **A travelling node** while the text is being worked on: cream while transcribing, mint while the cleanup model runs.
-- **Flat.** Three colours, no glow, no gradient, no blur.
+- **Mint, with the drawing in ink.** The first version was a dark pill with pale marks, which was easy to miss. Now the pill is Callosum's mint and everything on it is drawn in their brown.
+- **A line with beads on it.** Speaking pushes the beads out on thin stems, alternating up and down. Between words a small ripple keeps the line moving.
+- **A cream ring** pulses out of the left dot for as long as the microphone is on.
+- **A travelling node** while the text is being worked on: solid while transcribing, with a cream centre while the cleanup model runs. A band of cream light moves with it and the beads rise in its wake.
+- **Three colours.** No blur and no shadow.
 
 The look is borrowed from [Callosum](https://www.callosum.com), who build infrastructure for heterogeneous compute: their warm brown, cream and mint, and the thin line ending in a dot and a diamond that runs through their site. It seemed right for a tool whose main trick is sending each job to the cheapest thing that can do it. The drawing is one file, [`CompactRecorderPill.swift`](VoiceInk/Features/Recording/Components/CompactRecorderPill.swift).
 
