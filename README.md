@@ -101,8 +101,24 @@ The cheapest request is the one never sent. Each dictation is checked before and
 - Run over 116 past dictations, it flagged 3, and all 3 were real errors.
 - Rules: [`EnhancementNumberGuard.swift`](VoiceInk/Features/Enhancement/Routing/EnhancementNumberGuard.swift).
 
+**Sentence routing: only rewrite what needs it**
+- The model's time is the time it takes to write the text back out, about 20 tokens a second. So in a longer dictation, sentences that are already clean are kept as spoken and only the others go to the model.
+- A sentence with a filler, a repeat, spelled-out letters or a formatting cue goes to the model. If anything hints at a list or a message, the whole dictation goes in one piece.
+- In 181 past dictations over 14 words, 27% of the words sat in sentences that needed nothing.
+
 **A warm model**
 - Ollama keeps the cleanup model in memory, so a dictation after a long pause doesn't pay a 3-second reload.
+
+## Knowing what you are talking about
+
+The speech model hears the sounds right and the spelling wrong. Reading a CPU paper aloud gave "N V link C to C", "P C I E six point four", "so cam" and "C Excel", for NVLink-C2C, PCIe 6.4, SOCAMM and CXL. Every one of those was on screen at the time.
+
+- **Terms on screen.** While you speak, the app reads the text on every display with Apple's on-device text recognition and keeps a short list of the technical-looking words: mixed capitals, acronyms, letters with digits, repeated names. Only that list goes to the cleanup model, as a spelling reference. The screen text itself is never sent: a small model repeats long context back into its answer. Rules: [`ScreenTermExtractor.swift`](VoiceInk/Features/Enhancement/Routing/ScreenTermExtractor.swift).
+- **Terms from the last ten minutes** are remembered, because a two-second question ends before the screen has been read.
+- **Your own terms.** `local/vocabulary-terms.txt` holds one term per line, most important first. Mine was built from four courses' lecture slides and notes (319 terms such as Tomasulo, SIMT, ELBO). They fix sound-alike spellings straight after transcription ("Tom Sulo" becomes Tomasulo), with no model involved.
+- **Tried and rejected:** giving the term list to the speech model itself. It fixed NVLink and SOCAMM, and also turned "multi-threaded" into "single-threaded" twice in one dictation.
+
+This needs the Screen Recording permission. Without it the app works as before, with your own terms only.
 
 ## Numbers
 
@@ -174,6 +190,7 @@ local/apply-settings.py
 Finally, in **System Settings → Privacy & Security**:
 
 1. **Microphone:** allow VoiceInk.
+1. **Screen Recording** (optional): allow VoiceInk, so it can read technical terms off the screen.
 2. **Input Monitoring:** add `/Applications/VoiceInk.app`. This lets it see the shortcut key.
 3. **System & App Protection Override** (macOS 27): add VoiceInk and pick the apps you dictate into.
 4. **Automation:** allow VoiceInk to control System Events when it asks. This is how it pastes.
@@ -210,7 +227,8 @@ This compiles the routing, guard and chunking rules on their own and checks them
 ## Privacy
 
 - Audio, transcripts and the cleanup prompt never leave the Mac. Ollama listens on `127.0.0.1` only.
-- Screen capture, clipboard and selected-text context are switched off, so the cleanup model only sees what you said.
+- The screen is read on the Mac, by Apple's text recognition, to pick out technical terms. The picture is not saved, and only a list of up to 60 terms reaches the cleanup model on `127.0.0.1`.
+- Clipboard and selected-text context are switched off.
 - Downloading the models is the one step that uses the internet.
 
 ## Credit and licence
