@@ -114,4 +114,22 @@ enum EnhancementFastPath {
         guard fillerLike.firstMatch(in: text, options: [], range: range) == nil else { return false }
         return triggers.firstMatch(in: text, options: [], range: range) == nil
     }
+
+    // MARK: - Model routing
+
+    private static let formattingCue = try! NSRegularExpression(
+        pattern: "\\b(squared?|cubed?|power|root|plus|minus|times|divided|equals?|sum|integral|derivative|gradient|"
+            + "transpose|infinity|latex|alpha|beta|gamma|delta|epsilon|theta|lambda|mu|pi|sigma|phi|omega|"
+            + "snake case|camel case|backticks?|function|variable|dot (py|js|ts|md|com|org|io)|"
+            + "bullet|points?|pointers?|first(ly)?|second(ly)?|third(ly)?|steps?|"
+            + "hi|hey|dear|thanks|cheers|regards)\\b",
+        options: [.caseInsensitive])
+
+    /// True when the dictation has maths, code, a list or a message in it. Those go to the
+    /// general model, which follows the formatting rules in the prompt. Plain prose can go
+    /// to the small, fast cleanup model.
+    static func needsFormattingModel(_ raw: String) -> Bool {
+        let range = NSRange(raw.startIndex..., in: raw)
+        return formattingCue.firstMatch(in: raw, options: [], range: range) != nil
+    }
 }

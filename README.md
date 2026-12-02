@@ -160,10 +160,12 @@ The prompt is one plain text file, [`local/cleanup-prompt.txt`](local/cleanup-pr
 
 ## Choosing the models
 
-Both choices came from testing on real recordings, not benchmarks.
+All of these came from testing on my own recordings, not from benchmarks.
 
-- **Speech: Parakeet V2.** On 30 recordings of accented English it was about as accurate as Whisper Large v3 Turbo and about 20 times faster (0.1 s against 2–4 s). Parakeet V3, the multilingual version, misheard more ("train" became "drain").
-- **Cleanup: Qwen3 4B Instruct.** Of three local models tried on the same test dictations, it was the only one that formatted lists, maths and code correctly and did not answer a dictated request. Gemma 3 4B wrote the poem; Qwen3 8B was slower and missed formatting.
+- **Speech: Parakeet Ultra.** On 35 recordings it differed from a Whisper reference by 6.5% of words, against 9.7% for Parakeet V2 and 7.0% for Parakeet Unified. It is also the quickest: 0.26 s for 34 seconds of speech. It is the one that wrote "Vera Rubin", "176 lanes" and "PCIe" where V2 wrote "Verar Rubin", "one seventy six" and "P C I E". Whisper Large v3 Turbo spells terms best of all but takes 3 to 5 s and sometimes adds a "Thank you." nobody said.
+- **Cleanup, plain prose: VoiceInk Refine V1.** A 2B model fine-tuned by the VoiceInk project for exactly this job. It writes 35 to 50 tokens a second, about twice the general model, and on 40 dictations it kept the content as well. It takes no custom prompt, so it is only given prose.
+- **Cleanup, maths, code, lists and messages: Qwen3 4B Instruct**, which follows the formatting rules in the prompt. It also takes over when Refine fails or a guard rejects its output.
+- **Tried and dropped:** Qwen3.5 4B was sharper but ran at half the speed on this laptop and invented a word. Qwen3.5 2B reordered sentences. Gemma 3 4B wrote the poem instead of the request.
 
 ## Install
 
@@ -175,13 +177,15 @@ brew services start ollama
 ollama pull qwen3:4b-instruct-2507-q4_K_M
 ```
 
+In the app's AI Models screen, download **Parakeet Ultra** and **VoiceInk Refine V1**.
+
 Build, sign and install the app:
 
 ```bash
 local/rebuild.sh
 ```
 
-Open VoiceInk once, finish its setup screen and download **Parakeet V2** when it asks for a model. Then apply the settings:
+Open VoiceInk once, finish its setup screen and pick any speech model when it asks for one. Then apply the settings:
 
 ```bash
 local/apply-settings.py

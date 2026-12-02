@@ -260,5 +260,11 @@ check(
     EnhancementNumberGuard.check(raw: "what is n v link c to c", cleaned: "What is NVLink-C2C?") != .unchanged,
     "without the term list the same digit is caught")
 
+// Model routing.
+check(!EnhancementFastPath.needsFormattingModel("What is the Vera Rubin platform and do I need to know it?"), "plain prose can use the small model")
+check(EnhancementFastPath.needsFormattingModel("so the loss is x squared plus lambda times w"), "maths goes to the general model")
+check(EnhancementFastPath.needsFormattingModel("the bug is in the parse args function"), "code goes to the general model")
+check(EnhancementFastPath.needsFormattingModel("hey sam thanks for yesterday cheers aryan"), "a message goes to the general model")
+
 print(failures == 0 ? "All routing checks passed." : "\(failures) routing check(s) failed.")
 exit(failures == 0 ? 0 : 1)

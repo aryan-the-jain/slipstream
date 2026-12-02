@@ -169,6 +169,8 @@ class AIEnhancementService: ObservableObject {
             .joined(separator: "\n\n")
     }
 
+    static let refineForProseKey = "RefineForProse"
+
     private func makeRequest(
         text: String,
         configuration: EnhancementRuntimeConfiguration,
@@ -237,6 +239,30 @@ class AIEnhancementService: ObservableObject {
             } catch {
                 throw EnhancementError.customError(error.localizedDescription)
             }
+        }
+
+        // Model routing: plain prose goes to the small cleanup model, which writes about twice
+        // as fast. Maths, code, lists and messages stay with the general model and its prompt.
+        // If the small model fails or its output drifts, the general model does the job instead.
+        if provider == .ollama,
+            UserDefaults.standard.bool(forKey: Self.refineForProseKey),
+            aiService.voiceInkRefineService.isAvailableInModes,
+            !EnhancementFastPath.needsFormattingModel(text)
+        {
+            let started = Date()
+            if let refined = try? await aiService.enhanceWithVoiceInkRefine(transcript: text, vocabulary: vocabulary) {
+                let output = AIEnhancementOutputFilter.filter(refined.trimmingCharacters(in: .whitespacesAndNewlines))
+                let numbersHold =
+                    EnhancementNumberGuard.check(raw: text, cleaned: output, knownTerms: vocabulary.terms) == .unchanged
+                if !output.isEmpty, numbersHold, EnhancementDriftGuard.driftReason(raw: text, cleaned: output) == nil {
+                    logger.notice(
+                        "Enhancement model routing: small model used elapsed=\(Date().timeIntervalSince(started), format: .fixed(precision: 2), privacy: .public)s"
+                    )
+                    return (output, nil, text)
+                }
+            }
+            try Task.checkCancellation()
+            logger.notice("Enhancement model routing: small model rejected, using the general model")
         }
 
         guard let prompt = configuration.prompt else {

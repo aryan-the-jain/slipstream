@@ -940,7 +940,12 @@ class VoiceInkEngine: NSObject, ObservableObject {
                 enhancementService: enhancementService,
                 aiService: aiService
             )
-            guard configuration.isEnabled, configuration.provider == .voiceInkRefine else {
+            // The small model is also used for plain prose when the general model is selected.
+            let routesProse =
+                configuration.provider == .ollama
+                && UserDefaults.standard.bool(forKey: AIEnhancementService.refineForProseKey)
+                && aiService.voiceInkRefineService.isAvailableInModes
+            guard configuration.isEnabled, configuration.provider == .voiceInkRefine || routesProse else {
                 return
             }
 
