@@ -3,7 +3,7 @@ import os
 
 /// Works out, while a recording is still running, which sentences are already settled.
 ///
-/// Every 2.5 seconds it transcribes the audio so far with the normal (non-streaming) speech
+/// Every 1.5 seconds it transcribes the audio so far with the normal (non-streaming) speech
 /// model, the same one that produces the final transcript. Text counts as settled once
 /// three passes in a row agree on it, word for word, and more speech has followed it. On real recordings the
 /// settled text was always a prefix of the final transcript, and a pass over 3.5 minutes of
@@ -18,7 +18,7 @@ final class LiveTranscriptFeeder {
     }
 
     private static let bytesPerSecond = 16_000 * 2  // 16 kHz, 16-bit, mono
-    private static let firstPassSeconds = 8
+    private static let firstPassSeconds = 4
     private static let longestSeconds = 15 * 60
 
     private let buffer = AudioBuffer()
@@ -29,7 +29,7 @@ final class LiveTranscriptFeeder {
     private var task: Task<Void, Never>?
 
     init(
-        interval: TimeInterval = 2.5,
+        interval: TimeInterval = 1.5,
         transcribe: @escaping @MainActor (URL) async throws -> String,
         onSettledText: @escaping @MainActor (String) -> Void
     ) {

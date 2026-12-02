@@ -33,7 +33,7 @@ final class PipelinedCleanupSession {
     private var lastSentenceComplete = false
     private var outstanding = 0
     /// Smallest chunk worth sending when the model has nothing else to do.
-    private static let minIdleWords = 18
+    private static let minIdleWords = 12
 
     init(clean: @escaping @MainActor (String) async throws -> String) {
         self.clean = clean

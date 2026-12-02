@@ -214,5 +214,51 @@ check(
     CleanupChunker.settleBreaks(in: "I need to:\n- Pack\n- Leave", against: "i need to pack and leave") == "I need to:\n- Pack\n- Leave",
     "lists keep their lines")
 
+// Spelled-out letters go to the model.
+check(!EnhancementFastPath.canSkipModel("What is N V link C to C?"), "spelled letters are not skipped")
+check(!EnhancementFastPath.canSkipModel("I meant D D R."), "a spelled acronym is not skipped")
+check(EnhancementFastPath.canSkipModel("So this CPU only has a single thread."), "a plain short sentence is still skipped")
+check(EnhancementFastPath.canSkipModel("I think a plan is fine."), "the words I and a are not spelled letters")
+
+// Sentence routing.
+let routed = EnhancementFastPath.pieces(
+    "How does irregular control flow place pressure on performance? If you want concurrency, I would assume multi-threaded is the way to go. And yeah, even for like real time analytics can be multi-threaded. That is what I do not understand.")
+check(routed?.map(\.isClean) == [true, false, true], "only the sentence with a filler goes to the model")
+check(routed?[1].text == "And yeah, even for like real time analytics can be multi-threaded.", "the dirty stretch is exactly that sentence")
+check(EnhancementFastPath.pieces("Um so the thing is broken. Like it really is, you know.") == nil, "nothing clean means one request")
+check(EnhancementFastPath.pieces("This is fine. This is also fine.") == nil, "one clean stretch is not split")
+check(
+    EnhancementFastPath.pieces("I need three things. First the charger, then the passport. That is all.") == nil,
+    "a list cue keeps the dictation whole")
+let paragraphs = EnhancementFastPath.pieces("This one is fine.\n\nUm this one is not. But this is.")
+check(paragraphs?.first?.separator == "\n\n", "a paragraph break in the dictation is kept")
+
+// On-screen terms.
+let dictionary: Set<String> = ["the", "file", "edit", "view", "paper", "cores", "uses", "and", "memory", "with", "a", "new", "is", "built", "on", "it", "has", "link", "design", "computing"]
+let screen = """
+    File Edit View
+    The Vera CPU uses NVLink-C2C and PCIe 6 with SOCAMM memory. Vera is built on Olympus cores.
+    It has CXL and TEE-IO. NVLink-C2C is new. See https://example.com/a_b and v2.27 at 10:47.
+    Olympus is a new design. PCIe 6 is new. THE FILE 12345678901234
+    """
+let screenTerms = ScreenTermExtractor.terms(in: screen, isCommonWord: { dictionary.contains($0) })
+for term in ["NVLink-C2C", "PCIe", "SOCAMM", "CXL", "TEE-IO", "Vera", "Olympus", "CPU"] {
+    check(screenTerms.contains(term), "\(term) is picked up from the screen")
+}
+for junk in ["File", "Edit", "THE", "FILE", "The", "It", "See", "12345678901234"] {
+    check(!screenTerms.contains(junk), "\(junk) is not a term")
+}
+check(!screenTerms.contains { $0.contains("example") || $0.contains("27") || $0.contains("47") }, "links, versions and times are left out")
+check(screenTerms.first == "NVLink-C2C" || screenTerms.first == "PCIe", "repeated technical terms rank first")
+check(ScreenTermExtractor.terms(in: screen, isCommonWord: { dictionary.contains($0) }, limit: 3).count == 3, "the list is capped")
+
+// A digit inside a known term is a spelling, not a changed figure.
+check(
+    EnhancementNumberGuard.check(raw: "what is n v link c to c", cleaned: "What is NVLink-C2C?", knownTerms: ["NVLink-C2C"]) == .unchanged,
+    "a known term with a digit passes the number guard")
+check(
+    EnhancementNumberGuard.check(raw: "what is n v link c to c", cleaned: "What is NVLink-C2C?") != .unchanged,
+    "without the term list the same digit is caught")
+
 print(failures == 0 ? "All routing checks passed." : "\(failures) routing check(s) failed.")
 exit(failures == 0 ? 0 : 1)

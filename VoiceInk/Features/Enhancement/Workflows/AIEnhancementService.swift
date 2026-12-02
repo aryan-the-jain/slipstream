@@ -173,7 +173,8 @@ class AIEnhancementService: ObservableObject {
         text: String,
         configuration: EnhancementRuntimeConfiguration,
         contextSnapshot: RecordingContextSnapshot?,
-        vocabulary: RecordingVocabulary
+        vocabulary: RecordingVocabulary,
+        allowSentenceRouting: Bool = true
     ) async throws -> (text: String, systemMessage: String?, userMessage: String?) {
         guard isConfigured(for: configuration) else {
             throw EnhancementError.notConfigured
@@ -191,6 +192,30 @@ class AIEnhancementService: ObservableObject {
         if EnhancementFastPath.canSkipModel(text) {
             logger.notice("Enhancement fast path: model skipped")
             return (text.trimmingCharacters(in: .whitespacesAndNewlines), nil, nil)
+        }
+
+        // Sentence routing: in a longer dictation only the sentences that need work go to the
+        // model. The time the model takes is the time it takes to write the text back out.
+        if allowSentenceRouting, provider == .ollama, let pieces = EnhancementFastPath.pieces(text) {
+            let words = { (value: String) in value.split(whereSeparator: { $0.isWhitespace }).count }
+            let total = pieces.reduce(0) { $0 + words($1.text) }
+            let kept = pieces.filter(\.isClean).reduce(0) { $0 + words($1.text) }
+            logger.notice(
+                "Enhancement sentence routing: kept=\(kept, privacy: .public) of \(total, privacy: .public) words as spoken"
+            )
+            var output = ""
+            for piece in pieces {
+                if piece.isClean {
+                    output += piece.text
+                } else {
+                    output += try await makeRequest(
+                        text: piece.text, configuration: configuration, contextSnapshot: contextSnapshot,
+                        vocabulary: vocabulary, allowSentenceRouting: false
+                    ).text
+                }
+                output += piece.separator
+            }
+            return (output.trimmingCharacters(in: .whitespacesAndNewlines), nil, nil)
         }
 
         if provider == .voiceInkRefine {
@@ -262,7 +287,7 @@ class AIEnhancementService: ObservableObject {
                 return (text, systemMessage, formattedText)
             }
             // A changed figure is too small for the drift guard to see.
-            switch EnhancementNumberGuard.check(raw: text, cleaned: filteredResult) {
+            switch EnhancementNumberGuard.check(raw: text, cleaned: filteredResult, knownTerms: vocabulary.terms) {
             case .unchanged:
                 break
             case .repaired(let repairedText, let sentences):
