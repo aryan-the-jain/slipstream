@@ -162,6 +162,7 @@ class TranscriptionPipeline {
             }
 
             text = WordReplacementService.shared.applyReplacements(to: text, using: modelContext)
+            text = PersonalReplacements.apply(to: text)
             let cleanedText = text
 
             let actualDuration = await AudioFileMetadata.duration(for: audioURL)

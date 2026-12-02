@@ -304,5 +304,15 @@ do {
     check(result == nil, "a short dictation with nothing sent early goes as one request")
 }
 
+// A decimal is not the end of a sentence.
+let decimal = EnhancementFastPath.pieces("Okay and now move this 4.5 hours from 4.30 to 10 which includes like a one hour dinner break. That is all I want.")
+check(!(decimal ?? []).contains { $0.text.hasSuffix(" 4.") || $0.text.hasPrefix("5 hours") }, "sentence routing does not split 4.5")
+
+// The speaker's own mishearing list.
+let heard = ["clawed": "Claude", "cloud code": "Claude Code", "clod": "Claude"]
+check(PersonalReplacements.apply(to: "Make a clawed artifact right now.", rules: heard) == "Make a Claude artifact right now.", "a listed mishearing is replaced")
+check(PersonalReplacements.apply(to: "open Cloud  code and ask clod", rules: heard) == "open Claude Code and ask Claude", "phrases and capitals are handled")
+check(PersonalReplacements.apply(to: "the clods and the cloud", rules: heard) == "the clods and the cloud", "only whole listed words change")
+
 print(failures == 0 ? "All routing checks passed." : "\(failures) routing check(s) failed.")
 exit(failures == 0 ? 0 : 1)

@@ -1,0 +1,4 @@
+# What the speech model writes => what you meant. Whole words, any capitalisation.
+# Copy to local/replacements.txt (not committed) and run local/apply-settings.py.
+clawed => Claude
+cloud code => Claude Code

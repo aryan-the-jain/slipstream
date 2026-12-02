@@ -107,3 +107,4 @@ Temporary Items
 # Personal word list for the speech model (see local/vocabulary.example.txt)
 local/vocabulary.txt
 local/vocabulary-terms.txt
+local/replacements.txt

@@ -54,7 +54,9 @@ enum EnhancementFastPath {
 
     static let maxCleanSentenceWords = 30
 
-    private static let sentence = try! NSRegularExpression(pattern: #"[^.?!]+[.?!]+["')\]]*|[^.?!]+$"#)
+    /// A sentence ends at a full stop only when a space or the end follows, so "4.5" stays whole.
+    private static let sentence = try! NSRegularExpression(
+        pattern: #"[\s\S]+?[.?!]+["')\]]*(?=\s|$)|[\s\S]+$"#)
     /// Cues that the model may want to lay several sentences out together, as a list or a message.
     private static let layoutCue = try! NSRegularExpression(
         pattern: #"\b(bullet|points?|pointers?|first(ly)?|second(ly)?|third(ly)?|steps?|new line|new paragraph|hi|hey|dear|thanks|cheers|regards)\b"#,

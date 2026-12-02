@@ -89,6 +89,17 @@ def main() -> None:
     if terms.exists():
         prefs["LocalVocabularyTerms"] = [line.strip() for line in terms.read_text().splitlines() if line.strip()]
 
+    # Optional: your own mishearings, one per line as "heard => meant" (see local/replacements.example.txt).
+    replacements = HERE / "replacements.txt"
+    if replacements.exists():
+        rules = {}
+        for line in replacements.read_text().splitlines():
+            if "=>" in line and not line.lstrip().startswith("#"):
+                heard, meant = (part.strip() for part in line.split("=>", 1))
+                if heard and meant:
+                    rules[heard.lower()] = meant
+        prefs["LocalReplacements"] = rules
+
     write_prefs(prefs)
     subprocess.run(["open", "-a", "VoiceInk"], check=False)
     print(f"Settings applied: speech={SPEECH_MODEL}, cleanup={CLEANUP_MODEL}, shortcut=Right Option.")
