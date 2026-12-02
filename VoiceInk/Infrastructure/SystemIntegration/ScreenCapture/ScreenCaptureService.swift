@@ -61,6 +61,36 @@ class ScreenCaptureService: ObservableObject {
         return contextText
     }
 
+    /// Reads the text on every display, for picking out on-screen terms. The dictation is
+    /// often about a paper or a page in another window, not the one being typed into.
+    /// Language correction is off so that terms keep their exact spelling.
+    nonisolated static func captureAllDisplaysText() async -> String? {
+        guard CGPreflightScreenCaptureAccess() else { return nil }
+        do {
+            let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+            let ownPID = ProcessInfo.processInfo.processIdentifier
+            let ownWindows = content.windows.filter { $0.owningApplication?.processID == ownPID }
+            var parts: [String] = []
+            for display in content.displays {
+                try Task.checkCancellation()
+                let filter = SCContentFilter(display: display, excludingWindows: ownWindows)
+                let configuration = SCStreamConfiguration()
+                let size = CGSize(width: display.width, height: display.height)
+                let scale = captureScale(for: size)
+                configuration.width = max(1, Int(size.width * scale))
+                configuration.height = max(1, Int(size.height * scale))
+                let image = try await SCScreenshotManager.captureImage(
+                    contentFilter: filter, configuration: configuration)
+                if let text = await extractText(from: image, languageCorrection: false) {
+                    parts.append(text)
+                }
+            }
+            return parts.isEmpty ? nil : parts.joined(separator: "\n")
+        } catch {
+            return nil
+        }
+    }
+
     private func makeFocusedWindowHint(excluding currentPID: pid_t) -> FocusedWindowHint? {
         guard let frontmostPID = NSWorkspace.shared.frontmostApplication?.processIdentifier,
             frontmostPID != currentPID
@@ -211,10 +241,10 @@ class ScreenCaptureService: ObservableObject {
         return min(2, maximumCaptureDimension / longestSide)
     }
 
-    private nonisolated static func extractText(from cgImage: CGImage) async -> String? {
+    private nonisolated static func extractText(from cgImage: CGImage, languageCorrection: Bool = true) async -> String? {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
-        request.usesLanguageCorrection = true
+        request.usesLanguageCorrection = languageCorrection
         request.automaticallyDetectsLanguage = true
 
         let requestHandler = VNImageRequestHandler(cgImage: cgImage, options: [:])

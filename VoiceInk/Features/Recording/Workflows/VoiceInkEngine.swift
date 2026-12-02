@@ -982,9 +982,11 @@ class VoiceInkEngine: NSObject, ObservableObject {
         else {
             return nil
         }
-        return PipelinedCleanupSession { [weak enhancementService] text in
+        return PipelinedCleanupSession { [weak enhancementService, weak self] text in
             guard let enhancementService else { throw CancellationError() }
-            return try await enhancementService.enhance(text, configuration: configuration).text
+            // Each chunk uses whatever screen terms are ready when it is sent.
+            let vocabulary = self?.activeRecordingContextStore?.vocabularyPreparation.current
+            return try await enhancementService.enhance(text, configuration: configuration, vocabulary: vocabulary).text
         }
     }
 

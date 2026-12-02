@@ -15,7 +15,9 @@ enum EnhancementNumberGuard {
         case unrepairable
     }
 
-    static func check(raw: String, cleaned: String) -> Outcome {
+    /// - Parameter knownTerms: vocabulary and on-screen terms. A digit that is part of one
+    ///   ("C2C", "DDR5") is a spelling, not a figure the model changed.
+    static func check(raw: String, cleaned: String, knownTerms: [String] = []) -> Outcome {
         let allowed = allowedNumbers(in: raw)
         // List numbering ("1. ") is blanked out, keeping every position the same, so it is
         // neither read as a number nor split off as a sentence of its own.
@@ -23,6 +25,17 @@ enum EnhancementNumberGuard {
         for match in listMarker.matches(in: cleaned, range: NSRange(location: 0, length: (cleaned as NSString).length)).reversed() {
             masked = (masked as NSString).replacingCharacters(
                 in: match.range, with: String(repeating: " ", count: match.range.length))
+        }
+        for term in knownTerms where term.contains(where: \.isNumber) {
+            var search = NSRange(location: 0, length: (masked as NSString).length)
+            while true {
+                let found = (masked as NSString).range(of: term, options: [.caseInsensitive], range: search)
+                guard found.location != NSNotFound else { break }
+                masked = (masked as NSString).replacingCharacters(
+                    in: found, with: String(repeating: " ", count: found.length))
+                let next = found.location + found.length
+                search = NSRange(location: next, length: (masked as NSString).length - next)
+            }
         }
         let source = masked as NSString
         let rawSentences = sentenceRanges(in: raw).map { (raw as NSString).substring(with: $0) }

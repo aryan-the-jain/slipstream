@@ -7,31 +7,46 @@ struct RecordingVocabulary: Sendable {
     private static let logger = Logger(subsystem: "com.prakashjoshipax.voiceink", category: "VocabularyCorrection")
 
     let terms: [String]
+    /// The terms the cleanup model is shown: what is on screen first, then the saved words.
+    let promptTerms: [String]
 
     init(savedTerms: [String] = [], screenNames: [String] = []) {
-        var seen = Set<String>()
-        // Saved spellings win collisions and retain priority when providers limit hints.
-        terms = (savedTerms + screenNames).compactMap { value in
-            let term = value.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
-            let key = term.precomposedStringWithCanonicalMapping.lowercased()
-            guard !term.isEmpty, seen.insert(key).inserted else { return nil }
-            return term
+        func unique(_ values: [String], seen: inout Set<String>) -> [String] {
+            values.compactMap { value in
+                let term = value.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+                let key = term.precomposedStringWithCanonicalMapping.lowercased()
+                guard !term.isEmpty, seen.insert(key).inserted else { return nil }
+                return term
+            }
         }
+        // Saved spellings win collisions and retain priority when providers limit hints.
+        var seen = Set<String>()
+        let saved = unique(savedTerms, seen: &seen)
+        let screen = unique(screenNames, seen: &seen)
+        terms = saved + screen
+        // A word spelled the same on screen and in the saved list counts as on screen.
+        let onScreen = Set(screenNames.map { $0.lowercased() })
+        let savedOnScreen = saved.filter { onScreen.contains($0.lowercased()) }
+        let savedElsewhere = saved.filter { !onScreen.contains($0.lowercased()) }
+        promptTerms = Array((savedOnScreen + screen.prefix(40) + savedElsewhere).prefix(Self.enhancementTermLimit))
     }
 
+    /// The most terms the cleanup model is shown. More than this slows it down.
+    static let enhancementTermLimit = 60
+
     var enhancementSection: String {
-        guard !terms.isEmpty else { return "" }
-        let entries = terms.map {
+        guard !promptTerms.isEmpty else { return "" }
+        let entries = promptTerms.map {
             $0.replacingOccurrences(of: "&", with: "&amp;")
                 .replacingOccurrences(of: "<", with: "&lt;")
                 .replacingOccurrences(of: ">", with: "&gt;")
-        }.joined(separator: "\n")
+        }.joined(separator: ", ")
         return """
-        Use these entries as preferred spellings for clearly matching words, names, and phonetic transcription mistakes.
+        Known terms (a spelling reference: the speaker's own vocabulary and words on the screen they are looking at):
         <CUSTOM_VOCABULARY>
-        Important Vocabulary:
         \(entries)
         </CUSTOM_VOCABULARY>
+        When a word, or a run of spelled-out letters, in the transcript sounds like one of these terms, write that term exactly as listed ("so cam" = SOCAMM, "p c i e six" = PCIe 6, "c excel" = CXL). Never add a term the speaker did not say, and never change a word that is already a normal word used correctly.
         """
     }
 
@@ -39,7 +54,11 @@ struct RecordingVocabulary: Sendable {
     func correctTranscription(_ text: String) async throws -> String {
         try Task.checkCancellation()
         guard !terms.isEmpty, !text.isEmpty else { return text }
-        let vocabulary = terms
+        // Acronyms of three letters or fewer are left to the cleanup model: matched by sound
+        // alone they swallow ordinary words ("I saw" is not ISA).
+        let vocabulary = terms.filter { term in
+            !(term.count <= 3 && term.allSatisfy { $0.isUppercase || $0.isNumber })
+        }
         let correction = Task.detached(priority: .userInitiated) {
             try Task.checkCancellation()
             let started = Date()
@@ -83,6 +102,8 @@ struct RecordingVocabulary: Sendable {
             }
             return true
         }
-        return names
+        // Technical terms first: they are what the speech model gets wrong, and the list is capped.
+        let technical = ScreenTermExtractor.terms(in: text, isCommonWord: CommonWords.contains)
+        return technical + names
     }
 }

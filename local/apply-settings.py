@@ -82,6 +82,12 @@ def main() -> None:
         prefs["TranscriptionPrompt"] = text
         prefs["CustomLanguagePrompts"] = {"en": text}
 
+    # Optional: your own terms, one per line, most important first (see local/vocabulary-terms.example.txt).
+    # They fix spellings after transcription and the first few are shown to the cleanup model.
+    terms = HERE / "vocabulary-terms.txt"
+    if terms.exists():
+        prefs["LocalVocabularyTerms"] = [line.strip() for line in terms.read_text().splitlines() if line.strip()]
+
     write_prefs(prefs)
     subprocess.run(["open", "-a", "VoiceInk"], check=False)
     print(f"Settings applied: speech={SPEECH_MODEL}, cleanup={CLEANUP_MODEL}, shortcut=Right Option.")

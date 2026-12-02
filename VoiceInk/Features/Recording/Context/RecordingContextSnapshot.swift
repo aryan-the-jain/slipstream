@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import os
 
 struct RecordingContextSnapshot {
     var capturedAt = Date()
@@ -34,19 +35,21 @@ final class RecordingContextSnapshotStore {
 
 @MainActor
 enum RecordingContextCaptureService {
+    private static let logger = Logger(subsystem: "com.prakashjoshipax.voiceink", category: "ScreenTerms")
+
     static func startCapture(
         into store: RecordingContextSnapshotStore,
         language: String?
     ) -> [Task<Void, Never>] {
         let screenCapture = Task { @MainActor in
-            guard CGPreflightScreenCaptureAccess(), !Task.isCancelled else { return }
-            let screenCaptureService = ScreenCaptureService()
-            let screenText = await screenCaptureService.captureAndExtractText()
-            guard !Task.isCancelled else { return }
-            store.updateScreenText(screenText)
-            if let text = store.snapshot.screenText {
-                store.vocabularyPreparation.prepareScreenNames(in: text, language: language)
+            guard CGPreflightScreenCaptureAccess(), !Task.isCancelled else {
+                logger.notice("Screen terms unavailable: no screen recording permission")
+                return
             }
+            // The reading carries on if this dictation ends first; the next one then has the terms.
+            await ScreenTermReader.refresh(language: language)
+            guard !Task.isCancelled else { return }
+            store.vocabularyPreparation.adoptCachedScreenTerms()
         }
         return [screenCapture]
     }
