@@ -28,7 +28,7 @@ hold Right ⌥ ── speaking ────────────────�
                   │ every 2.5 s the speech model re-reads           │
                   │ the audio so far; text that three               ▼
                   │ passes agree on is settled               final transcript
-                  ▼                                          (Parakeet V2, ~0.2 s)
+                  ▼                                          (Parakeet Ultra, ~0.3 s)
         chunk 1 ─► clean    chunk 2 ─► clean                        │
         (the cleanup model works while you talk)                    ▼
                   │                                      ┌─ Router ─────────────┐
