@@ -28,12 +28,21 @@ final class PipelinedCleanupSession {
 
     private var pieces: [Piece] = []
     private var lastConfirmed = ""
+    /// Set when the early transcript keeps changing under the chunks already sent. Nothing
+    /// more goes out while speaking; `finish` still uses whatever lines up.
     private var isBroken = false
+    private var realignments = 0
     private var isClosed = false
     private var lastSentenceComplete = false
     private var outstanding = 0
     /// Smallest chunk worth sending when the model has nothing else to do.
     private static let minIdleWords = 12
+    /// Largest piece sent once the key is released. Each request has a fixed start-up cost,
+    /// so the leftover goes in a few large pieces, each small enough for the time limit.
+    private static let finalChunkWords = 120
+    /// Below this, a dictation with nothing sent early is cleaned in one request.
+    private static let minWordsForChunking = 60
+    private static let maxRealignments = 3
 
     init(clean: @escaping @MainActor (String) async throws -> String) {
         self.clean = clean
@@ -56,10 +65,10 @@ final class PipelinedCleanupSession {
         while true {
             // What is waiting is found by position after the words already sent, because a
             // later pass may have reworded or re-punctuated the part that went out earlier.
-            let sent = pieces.map(\.raw).joined(separator: " ")
-            guard let waiting = CleanupChunker.remainder(of: lastConfirmed, afterSent: sent) else {
+            guard let waiting = alignedRemainder(of: lastConfirmed) else { return }
+            guard realignments <= Self.maxRealignments else {
                 isBroken = true
-                logger.notice("Pipelined cleanup stopped: sent chunks no longer match the transcript")
+                logger.notice("Pipelined cleanup paused: the early transcript keeps changing")
                 return
             }
             guard
@@ -76,24 +85,42 @@ final class PipelinedCleanupSession {
         }
     }
 
+    /// The part of `text` after the chunks already sent. A later pass can rewrite words
+    /// that went out earlier; the chunks that no longer line up are dropped from the end
+    /// until the rest do, and their text is cleaned again with what follows.
+    private func alignedRemainder(of text: String) -> String? {
+        while true {
+            let sent = pieces.map(\.raw).joined(separator: " ")
+            if let rest = CleanupChunker.remainder(of: text, afterSent: sent) { return rest }
+            guard let dropped = pieces.popLast() else { return nil }
+            dropped.task.cancel()
+            realignments += 1
+            logger.notice(
+                "Pipelined chunk \(self.pieces.count + 1, privacy: .public) dropped: the transcript under it changed"
+            )
+        }
+    }
+
     /// Cleans whatever is left of `finalText` and returns the joined result.
-    /// Returns nil when nothing was sent early or the pieces can't be lined up with the final
-    /// transcript; the caller then cleans the whole text in one request, as before.
+    /// Returns nil for a short dictation with nothing sent early; the caller then cleans the
+    /// whole text in one request. A long one is always cleaned in pieces, so that no single
+    /// request has to write the whole dictation back out.
     func finish(finalText: String) async -> Result? {
         guard !isClosed else { return nil }
         isClosed = true
-        guard !pieces.isEmpty, !isBroken else {
+        var rest = alignedRemainder(of: finalText) ?? finalText
+        guard !pieces.isEmpty || CleanupChunker.wordCount(finalText) >= Self.minWordsForChunking else {
             logger.notice(
-                "Pipelined cleanup not used: chunks=\(self.pieces.count, privacy: .public) confirmedWords=\(CleanupChunker.wordCount(self.lastConfirmed), privacy: .public) broken=\(self.isBroken, privacy: .public)"
+                "Pipelined cleanup not used: chunks=0 confirmedWords=\(CleanupChunker.wordCount(self.lastConfirmed), privacy: .public) broken=\(self.isBroken, privacy: .public)"
             )
             cancel()
             return nil
         }
-        let sent = pieces.map(\.raw).joined(separator: " ")
-        guard let rest = CleanupChunker.remainder(of: finalText, afterSent: sent) else {
-            logger.notice("Pipelined cleanup dropped: sent chunks not found in the final transcript")
-            cancel()
-            return nil
+        while let cut = CleanupChunker.nextChunk(
+            in: rest, targetWords: Self.finalChunkWords, lastSentenceComplete: true)
+        {
+            enqueue(cut.chunk)
+            rest = cut.rest
         }
         if !rest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             enqueue(rest)

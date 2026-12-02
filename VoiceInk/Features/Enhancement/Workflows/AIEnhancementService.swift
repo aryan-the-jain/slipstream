@@ -282,6 +282,11 @@ class AIEnhancementService: ObservableObject {
             try await waitForRateLimit()
         }
 
+        // The local model writes about ten words a second, so its time limit grows with the
+        // text. Trying again with the same limit cannot help: it is the same model and speed.
+        let wordCount = text.split(whereSeparator: { $0.isWhitespace }).count
+        let timeLimit = provider == .ollama ? max(requestTimeout, 10 + Double(wordCount) / 6) : requestTimeout
+
         do {
             let completion = try await aiService.performChatCompletion(
                 provider: provider,
@@ -289,8 +294,8 @@ class AIEnhancementService: ObservableObject {
                 messages: [.user(formattedText)],
                 systemPrompt: systemMessage,
                 localUserPrompt: formattedText,
-                timeout: requestTimeout,
-                retryOnTimeout: EnhancementRequestSettings.retryOnTimeout
+                timeout: timeLimit,
+                retryOnTimeout: provider == .ollama ? false : EnhancementRequestSettings.retryOnTimeout
             )
             if let openRouterCompletion = completion.openRouterCompletion {
                 let routedProvider = openRouterCompletion.provider ?? "unknown"
@@ -332,7 +337,9 @@ class AIEnhancementService: ObservableObject {
             throw mapLLMKitError(error)
         } catch let error as LocalAIError {
             if case .timeout = error {
-                throw EnhancementError.timeout
+                // Nothing here uses the network, so the stock "check your connection" is wrong.
+                throw EnhancementError.customError(
+                    "The cleanup model on this Mac took too long, so your words were pasted as spoken.")
             }
             throw EnhancementError.customError(
                 error.errorDescription ?? "An unknown Ollama error occurred."

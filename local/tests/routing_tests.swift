@@ -266,5 +266,43 @@ check(EnhancementFastPath.needsFormattingModel("so the loss is x squared plus la
 check(EnhancementFastPath.needsFormattingModel("the bug is in the parse args function"), "code goes to the general model")
 check(EnhancementFastPath.needsFormattingModel("hey sam thanks for yesterday cheers aryan"), "a message goes to the general model")
 
+// Pipelined cleanup when the transcript changes under the chunks already sent.
+let sentenceBank = (1...30).map { "Sentence number \($0) talks about the branch predictor and its history table in some detail." }
+let longDictation = sentenceBank.joined(separator: " ")
+do {
+    var requests: [String] = []
+    let session = PipelinedCleanupSession { text in
+        requests.append(text)
+        return text
+    }
+    let result = await session.finish(finalText: longDictation)
+    check(result != nil, "a long dictation with nothing sent early is still cleaned in pieces")
+    check(requests.count >= 3, "the pieces are separate requests")
+    check(requests.allSatisfy { CleanupChunker.wordCount($0) <= 130 }, "no piece is longer than the time limit allows")
+    check(
+        CleanupChunker.wordCount(result?.text ?? "") == CleanupChunker.wordCount(longDictation),
+        "the pieces join back into the whole dictation")
+}
+do {
+    let session = PipelinedCleanupSession { $0 }
+    let early = sentenceBank.prefix(8).joined(separator: " ")
+    session.feed(confirmed: early)
+    // A later pass hears the start differently: every sent chunk but the first is now wrong.
+    let reheard = (sentenceBank.prefix(4) + (5...30).map { "Line \($0) is about a completely different thing now, the fetch queue." })
+        .joined(separator: " ")
+    session.feed(confirmed: reheard)
+    let result = await session.finish(finalText: reheard)
+    check(result != nil, "a changed transcript does not stop pipelined cleanup")
+    check(
+        CleanupChunker.wordCount(result?.text ?? "") == CleanupChunker.wordCount(reheard),
+        "the result follows the final transcript after chunks were dropped")
+    check(!(result?.text ?? "").contains("Sentence number 6"), "text from a dropped chunk is not pasted")
+}
+do {
+    let session = PipelinedCleanupSession { $0 }
+    let result = await session.finish(finalText: "A short one. Nothing was sent early.")
+    check(result == nil, "a short dictation with nothing sent early goes as one request")
+}
+
 print(failures == 0 ? "All routing checks passed." : "\(failures) routing check(s) failed.")
 exit(failures == 0 ? 0 : 1)
