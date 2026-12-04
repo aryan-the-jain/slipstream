@@ -69,6 +69,7 @@ def main() -> None:
         useAppleScriptPaste=True,
         ShowLiveTranscript=False,
         RefineForProse=True,     # plain prose goes to VoiceInk Refine V1 when it is downloaded
+        IsVADEnabled=False,      # voice detection cut words out of quiet recordings before the speech model
         PipelinedCleanup=True,  # clean long dictations in chunks while speaking
         selectedStartSoundSelection="none",
         selectedStopSoundSelection="none",
