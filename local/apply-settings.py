@@ -14,7 +14,7 @@ from pathlib import Path
 DOMAIN = "com.prakashjoshipax.VoiceInk"
 HERE = Path(__file__).resolve().parent
 
-SPEECH_MODEL = "parakeet-ultra"                # best on technical terms in testing, ~0.3 s per 30 s of speech
+SPEECH_MODEL = "parakeet-tdt-0.6b-v2"        # fewest wrong words on his own recordings (4 Dec: Ultra ~18, V2 ~13 over 60 clips)
 CLEANUP_MODEL = "qwen3:4b-instruct-2507-q4_K_M"  # served by Ollama on 127.0.0.1
 PROMPT_ID = "6F1E2C3A-9B7D-4E21-A1C4-5D3B2E8F9A10"
 RIGHT_OPTION = {"kind": "modifierOnly", "keyCode": 61, "modifierFlagsRawValue": 524288}
