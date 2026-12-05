@@ -70,6 +70,7 @@ def main() -> None:
         ShowLiveTranscript=False,
         RefineForProse=True,     # plain prose goes to VoiceInk Refine V1 when it is downloaded
         ShortClipWhisperModel="ggml-large-v3-turbo-q5_0",  # second listen for dictations up to 30 s
+        WhisperAudioWindowFloor=800,  # Whisper encodes a window fitted to the clip, at least 16 s
         IsVADEnabled=False,      # voice detection cut words out of quiet recordings before the speech model
         PipelinedCleanup=True,  # clean long dictations in chunks while speaking
         selectedStartSoundSelection="none",

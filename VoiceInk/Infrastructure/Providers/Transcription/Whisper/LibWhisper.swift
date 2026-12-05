@@ -84,6 +84,8 @@ actor WhisperContext {
         params.no_context = true
         params.single_segment = false
         params.temperature = 0.2
+        params.audio_ctx = ShortClipSpeech.audioWindow(
+            seconds: Double(samples.count) / 16000, floor: ShortClipSpeech.audioWindowFloor)
 
         whisper_reset_timings(context)
 

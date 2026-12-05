@@ -9,6 +9,7 @@ import Foundation
 enum ShortClipSpeech {
     static let modelKey = "ShortClipWhisperModel"
     static let maxSecondsKey = "ShortClipMaxSeconds"
+    static let audioWindowFloorKey = "WhisperAudioWindowFloor"
 
     static var modelName: String? {
         let name = UserDefaults.standard.string(forKey: modelKey) ?? ""
@@ -18,6 +19,21 @@ enum ShortClipSpeech {
     static var maxSeconds: Double {
         let value = UserDefaults.standard.double(forKey: maxSecondsKey)
         return value > 0 ? value : 30
+    }
+
+    /// Whisper encodes a 30 second window (1500 frames) however short the clip is, and that is
+    /// most of its time. A window fitted to the clip is about twice as fast. Below about 800
+    /// frames it starts to repeat and mishear words, so the setting is a floor. 0 means the
+    /// full window.
+    static var audioWindowFloor: Int {
+        UserDefaults.standard.integer(forKey: audioWindowFloorKey)
+    }
+
+    static func audioWindow(seconds: Double, floor: Int) -> Int32 {
+        guard floor > 0 else { return 0 }
+        let fitted = Int((seconds * 50).rounded(.up)) + 150
+        let window = max(floor, fitted)
+        return window >= 1500 ? 0 : Int32(window)
     }
 
     /// The second model drops fillers, so its text may be shorter. Much shorter or much longer
