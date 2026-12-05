@@ -123,6 +123,32 @@ class TranscriptionPipeline {
                     context: transcriptionConfiguration.requestContext.withVocabulary(transcriptionVocabulary)
                 )
             }
+            var shortClipModel: (any TranscriptionModel)?
+            if let name = ShortClipSpeech.modelName, model.provider != .whisper,
+                let second = TranscriptionModelRegistry.models.first(where: { $0.name == name && $0.provider == .whisper })
+            {
+                let clipSeconds = await AudioFileMetadata.duration(for: audioURL)
+                if clipSeconds > 0, clipSeconds <= ShortClipSpeech.maxSeconds {
+                    let language = transcriptionConfiguration.language
+                    let context = TranscriptionRequestContext(
+                        language: language, prompt: WhisperPrompt.resolvedPrompt(for: language)
+                    ).withVocabulary(transcriptionVocabulary)
+                    let secondStart = Date()
+                    let secondText = try? await serviceRegistry.transcribe(
+                        audioURL: audioURL, model: second, context: context)
+                    let accepted = secondText.map { ShortClipSpeech.accepts(second: $0, first: text) } ?? false
+                    logger.notice(
+                        "Short clip second listen accepted=\(accepted, privacy: .public) seconds=\(Date().timeIntervalSince(secondStart), format: .fixed(precision: 2), privacy: .public)"
+                    )
+                    if accepted, let secondText {
+                        text = secondText
+                        shortClipModel = second
+                        // Pieces cleaned while speaking came from the other model's wording.
+                        pipelinedCleanup?.cancel()
+                        pipelinedCleanup = nil
+                    }
+                }
+            }
             let vocabulary = vocabularyPreparation.finish()
             text = TranscriptionOutputFilter.filter(text, language: transcriptionConfiguration.language)
             let transcriptionDuration = Date().timeIntervalSince(transcriptionStart)
@@ -169,7 +195,7 @@ class TranscriptionPipeline {
 
             transcription.text = cleanedText
             transcription.duration = actualDuration
-            transcription.transcriptionModelName = model.displayName
+            transcription.transcriptionModelName = (shortClipModel ?? model).displayName
             transcription.transcriptionDuration = transcriptionDuration
             transcription.modeName = modeMetadata.name
             transcription.modeEmoji = modeMetadata.emoji
@@ -188,9 +214,15 @@ class TranscriptionPipeline {
                 let isSkipShortEnhancementEnabled = UserDefaults.standard.bool(forKey: "SkipShortEnhancement")
                 let savedThreshold = UserDefaults.standard.integer(forKey: "ShortEnhancementWordThreshold")
                 let shortEnhancementWordThreshold = savedThreshold > 0 ? savedThreshold : 3
+                // The bigger speech model already punctuates and drops fillers, so plain prose
+                // from it is pasted as is. Maths, code, lists and messages still get cleanup.
+                let isReadyFromShortClipModel =
+                    shortClipModel != nil && !EnhancementFastPath.needsFormattingModel(text)
                 let shouldSkipEnhancement =
-                    !shouldRespondInRecorder && isSkipShortEnhancementEnabled
-                    && WordCounter.count(in: text) <= shortEnhancementWordThreshold
+                    !shouldRespondInRecorder
+                    && (isReadyFromShortClipModel
+                        || (isSkipShortEnhancementEnabled
+                            && WordCounter.count(in: text) <= shortEnhancementWordThreshold))
 
                 if let enhancementService,
                     let resolvedEnhancementConfiguration,

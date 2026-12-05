@@ -5,6 +5,7 @@ import os
 class WhisperTranscriptionService: TranscriptionService {
 
     private var whisperContext: WhisperContext?
+    private var keptModelName: String?
     private let logger = Logger(subsystem: "com.prakashjoshipax.voiceink", category: "WhisperTranscriptionService")
     private let modelsDirectory: URL
     private weak var modelProvider: (any WhisperModelProvider)?
@@ -32,6 +33,8 @@ class WhisperTranscriptionService: TranscriptionService {
 
             logger.notice("Using already loaded model: \(model.name, privacy: .public)")
             whisperContext = loadedContext
+        } else if whisperContext != nil, keptModelName == model.name {
+            logger.notice("Using kept model: \(model.name, privacy: .public)")
         } else {
             // Resolve the on-disk URL using the provider's availableModels (covers imports)
             let resolvedURL: URL? = await modelProvider?.availableModels.first(where: { $0.name == model.name })?.url
@@ -43,6 +46,7 @@ class WhisperTranscriptionService: TranscriptionService {
             logger.notice("Loading model: \(model.name, privacy: .public)")
             do {
                 whisperContext = try await WhisperContext.createContext(path: modelURL.path)
+                keptModelName = model.name
             } catch {
                 logger.error("❌ Failed to load model: \(model.name, privacy: .public) - \(error, privacy: .public)")
                 throw VoiceInkEngineError.modelLoadFailed
@@ -73,6 +77,8 @@ class WhisperTranscriptionService: TranscriptionService {
 
     private func releaseUnsharedContext(_ context: WhisperContext) async {
         guard await modelProvider?.whisperContext !== context else { return }
+        // The short-clip model is used on most dictations, so it stays loaded.
+        if let keptModelName, keptModelName == ShortClipSpeech.modelName, whisperContext === context { return }
         await context.releaseResources()
         if whisperContext === context {
             whisperContext = nil

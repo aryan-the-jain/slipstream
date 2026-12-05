@@ -314,5 +314,12 @@ check(PersonalReplacements.apply(to: "Make a clawed artifact right now.", rules:
 check(PersonalReplacements.apply(to: "open Cloud  code and ask clod", rules: heard) == "open Claude Code and ask Claude", "phrases and capitals are handled")
 check(PersonalReplacements.apply(to: "the clods and the cloud", rules: heard) == "the clods and the cloud", "only whole listed words change")
 
+// A second listen is only trusted when it is about as long as the first.
+check(ShortClipSpeech.accepts(second: "Okay, got it. Now you can give me questions.", first: "Okay, Gordon, now you can give me questions."), "second listen with similar length is used")
+check(ShortClipSpeech.accepts(second: "Put TBD fund in community.", first: "Put uh TBD fund in community."), "second listen may drop fillers")
+check(!ShortClipSpeech.accepts(second: "Thank you.", first: ""), "second listen on silence is ignored")
+check(!ShortClipSpeech.accepts(second: "Thank you.", first: "Where was the deck that we sent to them last week"), "second listen that drops most words is ignored")
+check(!ShortClipSpeech.accepts(second: "So the next one is the one. So the next one is the one. So the next one is the one.", first: "Go to the next one."), "second listen that invents text is ignored")
+
 print(failures == 0 ? "All routing checks passed." : "\(failures) routing check(s) failed.")
 exit(failures == 0 ? 0 : 1)
