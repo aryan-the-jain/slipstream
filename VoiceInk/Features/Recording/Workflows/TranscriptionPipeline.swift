@@ -56,6 +56,7 @@ class TranscriptionPipeline {
         formattingConfiguration resolveFormattingConfiguration: @escaping () -> TranscriptionFormattingConfiguration,
         session: TranscriptionSession?,
         pipelinedCleanup: PipelinedCleanupSession? = nil,
+        pieceTranscriber: LivePieceTranscriber? = nil,
         triggerWordModeSelection: @escaping (String) -> String? = { _ in nil },
         enhancementConfiguration: @escaping () -> EnhancementRuntimeConfiguration?,
         vocabularyPreparation: RecordingVocabularyPreparation,
@@ -71,6 +72,7 @@ class TranscriptionPipeline {
     ) async {
         var pipelinedCleanup = pipelinedCleanup
         defer {
+            pieceTranscriber?.stop()
             pipelinedCleanup?.cancel()
             cancelContextCapture()
             vocabularyPreparation.finish()
@@ -114,7 +116,13 @@ class TranscriptionPipeline {
             let transcriptionVocabulary = vocabularyPreparation.current
             let transcriptionStart = Date()
             var text: String
-            if let session {
+            var piecesModel: (any TranscriptionModel)?
+            if let pieceTranscriber, let pieced = await pieceTranscriber.finish(audioURL: audioURL) {
+                text = pieced
+                piecesModel = ShortClipSpeech.modelName.flatMap { name in
+                    TranscriptionModelRegistry.models.first(where: { $0.name == name })
+                }
+            } else if let session {
                 text = try await session.transcribe(audioURL: audioURL, vocabulary: transcriptionVocabulary)
             } else {
                 text = try await serviceRegistry.transcribe(
@@ -124,7 +132,7 @@ class TranscriptionPipeline {
                 )
             }
             var shortClipModel: (any TranscriptionModel)?
-            if let name = ShortClipSpeech.modelName, model.provider != .whisper,
+            if piecesModel == nil, let name = ShortClipSpeech.modelName, model.provider != .whisper,
                 let second = TranscriptionModelRegistry.models.first(where: { $0.name == name && $0.provider == .whisper })
             {
                 let clipSeconds = await AudioFileMetadata.duration(for: audioURL)
@@ -195,7 +203,7 @@ class TranscriptionPipeline {
 
             transcription.text = cleanedText
             transcription.duration = actualDuration
-            transcription.transcriptionModelName = (shortClipModel ?? model).displayName
+            transcription.transcriptionModelName = (shortClipModel ?? piecesModel ?? model).displayName
             transcription.transcriptionDuration = transcriptionDuration
             transcription.modeName = modeMetadata.name
             transcription.modeEmoji = modeMetadata.emoji

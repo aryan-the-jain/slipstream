@@ -321,5 +321,21 @@ check(!ShortClipSpeech.accepts(second: "Thank you.", first: ""), "second listen 
 check(!ShortClipSpeech.accepts(second: "Thank you.", first: "Where was the deck that we sent to them last week"), "second listen that drops most words is ignored")
 check(!ShortClipSpeech.accepts(second: "So the next one is the one. So the next one is the one. So the next one is the one.", first: "Go to the next one."), "second listen that invents text is ignored")
 
+// Long recordings are cut at the quietest point 10 to 20 seconds after the last cut.
+func tone(seconds: Double, level: Int16) -> Data {
+    var data = Data()
+    for index in 0..<Int(seconds * 16_000) {
+        let sample = index % 2 == 0 ? level : -level
+        withUnsafeBytes(of: sample.littleEndian) { data.append(contentsOf: $0) }
+    }
+    return data
+}
+let speech = tone(seconds: 14, level: 3000) + tone(seconds: 0.6, level: 20) + tone(seconds: 10, level: 3000)
+let cut = PieceCutter.nextCut(in: speech, from: 0)
+check(cut != nil && abs(Double(cut!) / 32_000 - 14.3) < 0.3, "cut lands in the pause")
+check((cut ?? 1) % 2 == 0, "cut is on a sample boundary")
+check(PieceCutter.nextCut(in: tone(seconds: 19, level: 3000), from: 0) == nil, "no cut until 20 seconds are recorded")
+check(PieceCutter.nextCut(in: speech, from: cut ?? 0) == nil, "no second cut until 20 more seconds follow")
+
 print(failures == 0 ? "All routing checks passed." : "\(failures) routing check(s) failed.")
 exit(failures == 0 ? 0 : 1)

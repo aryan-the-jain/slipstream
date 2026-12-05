@@ -112,6 +112,7 @@ class VoiceInkEngine: NSObject, ObservableObject {
     private var voiceInkRefinePreparationTask: Task<Void, Never>?
     private var activePipelinedCleanup: PipelinedCleanupSession?
     private var activeLiveTranscriptFeeder: LiveTranscriptFeeder?
+    private var activePieceTranscriber: LivePieceTranscriber?
 
     let recorder = Recorder()
     var recordedFile: URL? = nil
@@ -199,7 +200,12 @@ class VoiceInkEngine: NSObject, ObservableObject {
             activePipelinedCleanup = nil
             activeLiveTranscriptFeeder?.stop()
             activeLiveTranscriptFeeder = nil
-            defer { pipelinedCleanup?.cancel() }
+            let pieceTranscriber = activePieceTranscriber
+            activePieceTranscriber = nil
+            defer {
+                pipelinedCleanup?.cancel()
+                pieceTranscriber?.stop()
+            }
             let transcriptionConfiguration = currentSessionTranscriptionConfiguration
                 ?? ModeRuntimeResolver.transcriptionConfiguration(transcriptionModelManager: transcriptionModelManager)
             let transcription = audioURL.map {
@@ -234,6 +240,7 @@ class VoiceInkEngine: NSObject, ObservableObject {
                         transcriptionConfiguration: transcriptionConfiguration,
                         session: session,
                         pipelinedCleanup: pipelinedCleanup,
+                        pieceTranscriber: pieceTranscriber,
                         contextStore: contextStore,
                         contextCaptureTasks: contextCaptureTasks,
                         sendAfterPaste: sendAfterPaste
@@ -261,6 +268,8 @@ class VoiceInkEngine: NSObject, ObservableObject {
             activePipelinedCleanup = nil
             activeLiveTranscriptFeeder?.stop()
             activeLiveTranscriptFeeder = nil
+            activePieceTranscriber?.stop()
+            activePieceTranscriber = nil
             clearActiveRecordingContext()
 
             if !recordingUseCase.isAssistantFollowUp {
@@ -419,7 +428,47 @@ class VoiceInkEngine: NSObject, ObservableObject {
                                 _ = realtimeAudioGate.reset()
                                 // Without streaming, settled sentences come from repeated passes
                                 // of the normal speech model over the audio so far.
-                                if let pipelinedCleanup = self.makePipelinedCleanupIfEnabled(for: recordingUseCase) {
+                                let bigModel = ShortClipSpeech.modelName.flatMap { name in
+                                    TranscriptionModelRegistry.models.first(where: {
+                                        $0.name == name && $0.provider == .whisper
+                                    })
+                                }
+                                if let bigModel, transcriptionConfiguration.model.provider != .whisper,
+                                    !recordingUseCase.isAssistantFollowUp
+                                {
+                                    // Long dictations are cut at pauses and each piece is heard by
+                                    // both speech models while the recording is still running.
+                                    let pipelinedCleanup = self.makePipelinedCleanupIfEnabled(for: recordingUseCase)
+                                    let model = transcriptionConfiguration.model
+                                    let context = transcriptionConfiguration.requestContext
+                                    let language = transcriptionConfiguration.language
+                                    let pieces = LivePieceTranscriber(
+                                        transcribeSmall: { [weak self] url in
+                                            guard let self else { throw CancellationError() }
+                                            return try await self.serviceRegistry.transcribe(
+                                                audioURL: url, model: model, context: context)
+                                        },
+                                        transcribeBig: { [weak self] url, previousText in
+                                            guard let self else { throw CancellationError() }
+                                            let terms = WhisperPrompt.resolvedPrompt(for: language)
+                                            return try await self.serviceRegistry.transcribe(
+                                                audioURL: url, model: bigModel,
+                                                context: TranscriptionRequestContext(
+                                                    language: language,
+                                                    prompt: [terms, previousText].filter { !$0.isEmpty }
+                                                        .joined(separator: " ")))
+                                        },
+                                        onSettledText: { [weak pipelinedCleanup] text in
+                                            pipelinedCleanup?.feed(confirmed: text, sentencesComplete: true)
+                                        }
+                                    )
+                                    self.activePipelinedCleanup = pipelinedCleanup
+                                    self.activePieceTranscriber = pieces
+                                    self.recorder.onAudioChunk = pieces.receive
+                                    pieces.start()
+                                    self.logger.notice(
+                                        "Live pieces active cleanup=\(pipelinedCleanup != nil, privacy: .public)")
+                                } else if let pipelinedCleanup = self.makePipelinedCleanupIfEnabled(for: recordingUseCase) {
                                     let model = transcriptionConfiguration.model
                                     let context = transcriptionConfiguration.requestContext
                                     let feeder = LiveTranscriptFeeder(
@@ -634,6 +683,7 @@ class VoiceInkEngine: NSObject, ObservableObject {
         transcriptionConfiguration: TranscriptionRuntimeConfiguration?,
         session: TranscriptionSession?,
         pipelinedCleanup: PipelinedCleanupSession? = nil,
+        pieceTranscriber: LivePieceTranscriber? = nil,
         contextStore: RecordingContextSnapshotStore?,
         contextCaptureTasks: [Task<Void, Never>],
         sendAfterPaste: Bool
@@ -670,6 +720,7 @@ class VoiceInkEngine: NSObject, ObservableObject {
             },
             session: session,
             pipelinedCleanup: pipelinedCleanup,
+            pieceTranscriber: pieceTranscriber,
             triggerWordModeSelection: { [weak self] text in
                 self?.selectTriggerWordModeIfNeeded(for: text)
             },
@@ -1000,6 +1051,8 @@ class VoiceInkEngine: NSObject, ObservableObject {
         activePipelinedCleanup = nil
         activeLiveTranscriptFeeder?.stop()
         activeLiveTranscriptFeeder = nil
+        activePieceTranscriber?.stop()
+        activePieceTranscriber = nil
         currentSession?.cancel()
         currentSession = nil
         currentSessionTranscriptionConfiguration = nil
