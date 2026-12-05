@@ -265,6 +265,12 @@ check(!EnhancementFastPath.needsFormattingModel("What is the Vera Rubin platform
 check(EnhancementFastPath.needsFormattingModel("so the loss is x squared plus lambda times w"), "maths goes to the general model")
 check(EnhancementFastPath.needsFormattingModel("the bug is in the parse args function"), "code goes to the general model")
 check(EnhancementFastPath.needsFormattingModel("hey sam thanks for yesterday cheers aryan"), "a message goes to the general model")
+check(!EnhancementFastPath.needsFormattingModel("My point is what is the point of adding sand at this point"), "a bare point is ordinary speech")
+check(!EnhancementFastPath.needsFormattingModel("First tell me what the relation between them is."), "a bare first is ordinary speech")
+check(EnhancementFastPath.needsFormattingModel("first pack the bag then book the taxi then leave"), "first then is a list")
+check(EnhancementFastPath.needsFormattingModel("there are three points I want to make"), "a counted list goes to the general model")
+check(EnhancementFastPath.needsFormattingModel("put these in bullet points"), "bullets go to the general model")
+check(EnhancementFastPath.needsFormattingModel("point two is the cache size"), "a numbered point goes to the general model")
 
 // Pipelined cleanup when the transcript changes under the chunks already sent.
 let sentenceBank = (1...30).map { "Sentence number \($0) talks about the branch predictor and its history table in some detail." }
@@ -320,6 +326,12 @@ check(ShortClipSpeech.accepts(second: "Put TBD fund in community.", first: "Put 
 check(!ShortClipSpeech.accepts(second: "Thank you.", first: ""), "second listen on silence is ignored")
 check(!ShortClipSpeech.accepts(second: "Thank you.", first: "Where was the deck that we sent to them last week"), "second listen that drops most words is ignored")
 check(!ShortClipSpeech.accepts(second: "So the next one is the one. So the next one is the one. So the next one is the one.", first: "Go to the next one."), "second listen that invents text is ignored")
+
+// Whisper's audio window is fitted to the clip, never below the floor.
+check(ShortClipSpeech.audioWindow(seconds: 5, floor: 800) == 800, "a short clip uses the floor window")
+check(ShortClipSpeech.audioWindow(seconds: 18, floor: 800) == 1050, "a longer clip gets a fitted window")
+check(ShortClipSpeech.audioWindow(seconds: 28, floor: 800) == 0, "a clip near 30 s uses the full window")
+check(ShortClipSpeech.audioWindow(seconds: 5, floor: 0) == 0, "no floor means the full window")
 
 // Long recordings are cut at the quietest point 10 to 20 seconds after the last cut.
 func tone(seconds: Double, level: Int16) -> Data {

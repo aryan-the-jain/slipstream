@@ -123,11 +123,15 @@ enum EnhancementFastPath {
         pattern: "\\b(squared?|cubed?|power|root|plus|minus|times|divided|equals?|sum|integral|derivative|gradient|"
             + "transpose|infinity|latex|alpha|beta|gamma|delta|epsilon|theta|lambda|mu|pi|sigma|phi|omega|"
             + "snake case|camel case|backticks?|function|variable|dot (py|js|ts|md|com|org|io)|"
-            + "bullet|points?|pointers?|first(ly)?|second(ly)?|third(ly)?|steps?|"
+            + "bullets?|pointers?|firstly|secondly|thirdly|"
+            + "(points?|steps?|number) (one|two|three|four|five|[0-9])|([0-9]+|two|three|four|five|six) (points|steps|things)|"
+            + "(first|second|third) (point|step|one|thing)|first\\b.{1,200}\\b(second|then|next|after that|finally|lastly)|"
             + "hi|hey|dear|thanks|cheers|regards)\\b",
         options: [.caseInsensitive])
 
-    /// True when the dictation has maths, code, a list or a message in it. Those go to the
+    /// True when the dictation has maths, code, a list or a message in it. List words must
+    /// look like a list ("first ... then", "point two", "three steps"): a bare "point" or
+    /// "first" is ordinary speech and sent too much prose to the slow model. Those go to the
     /// general model, which follows the formatting rules in the prompt. Plain prose can go
     /// to the small, fast cleanup model.
     static func needsFormattingModel(_ raw: String) -> Bool {
